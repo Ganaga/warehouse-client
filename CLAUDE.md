@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commandes
+
+```bash
+npm run dev      # serveur de développement → http://localhost:5173
+npm run build    # build de production (vérifie aussi les erreurs de compilation)
+npm run preview  # prévisualiser le build de production
+```
+
+Pas de linter ni de tests configurés. `npm run build` est le moyen le plus rapide de détecter les erreurs.
+
+## Prérequis
+
+L'API cible est `gpf-warehouse` qui doit tourner sur `http://localhost:8080` (via `docker-compose-full.yml` dans `/home/GJatteau/git/gpf-warehouse`). Le proxy Vite redirige `/api/*` → `http://localhost:8080/*` pour éviter les problèmes CORS en dev.
+
+## Architecture
+
+### Authentification
+
+Pas d'OAuth2. Chaque requête API porte le header `X-Keycloak-Id` avec l'UUID du compte sélectionné. Les 4 comptes provisionnés sont définis dans `src/auth/identity.js` — `identity.accountId` est un objet `reactive` Vue lu à chaque appel dans `src/api/client.js`.
+
+### Couche API (`src/api/`)
+
+- `client.js` : fonction `request(method, path, body)` centrale — lit `identity.accountId`, préfixe le path avec `/api`, gère la désérialisation JSON. Exposé aussi via `api.get/post/put/patch/delete`.
+- `configTemplates.js` : templates JSON par défaut pour chacun des 10 types de configuration (`WFS`, `WMS-VECTOR`, `WMTS-TMS`, `WMS-RASTER`, `DOWNLOAD`, `ITINERARY-ISOCURVE`, `ALTIMETRY`, `SEARCH`, `VECTOR-TMS`, `API-FEATURES`). L'API utilise `SNAKE_CASE` globalement (stratégie Jackson configurée dans gpf-warehouse).
+
+### Navigation (`src/router/`)
+
+- `index.js` : routes Vue Router
+- `nav.js` : configuration du sidebar — tableau `NAV_GROUPS` avec `label` (catégorie Swagger) et `links[]`. **C'est ici qu'on ajoute une nouvelle page** : ajouter le lien dans `nav.js` et la route dans `index.js`.
+
+Le sidebar (`SideNav.vue`) ouvre automatiquement le groupe qui contient la route active. Les groupes correspondent aux catégories du Swagger de gpf-warehouse (`http://localhost:8080/swagger-ui.html`).
+
+### Composants
+
+- `JsonEditor.vue` : textarea JSON réutilisable avec validation parse-time. Expose un slot `#actions` recevant `{ parsedJson, isValid }` pour les boutons d'action. La prop `modelValue` (v-model) est l'objet JS, pas la string.
+- `NavBar.vue` : header avec sélecteur de compte.
+- `SideNav.vue` : sidebar avec groupes repliables.
+
+### Pages existantes
+
+| Route | Section Swagger | Endpoints API utilisés |
+|-------|----------------|------------------------|
+| `/datastores` | Accès administrateur | `GET/POST/PATCH/DELETE /administrator/datastores` |
+| `/configurations` | Accès administrateur | `GET /administrator/configurations`, `POST/PUT/DELETE /datastores/{id}/configurations` |
+| `/endpoints` | Accès administrateur | `GET/POST/PATCH/DELETE /administrator/endpoints` |
+| `/entrepot` | Entrepôt | `GET /administrator/datastores` puis `GET /datastores/{id}` pour chaque |
+
+### Ajouter une nouvelle page
+
+1. Créer `src/views/MaPage.vue`
+2. Ajouter la route dans `src/router/index.js`
+3. Ajouter le lien dans le bon groupe de `src/router/nav.js` (ou créer un nouveau groupe avec le label de la catégorie Swagger)
