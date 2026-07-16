@@ -117,6 +117,19 @@
             <button class="fr-btn fr-btn--secondary btn-danger" @click="deleteUpload(u._id, u.datastore)">Supprimer</button>
           </div>
         </div>
+
+        <!-- Arborescence inline -->
+        <div class="upload-tree">
+          <div v-if="treeMap[u._id] === 'loading'" class="text-muted">Chargement…</div>
+          <template v-else>
+            <div v-if="!flattenTree(treeMap[u._id]).length" class="text-muted fr-text--sm">Aucun fichier</div>
+            <div v-for="f in flattenTree(treeMap[u._id])" :key="f.path" class="tree-file">
+              <span class="tree-path">{{ f.path }}</span>
+              <span class="tree-size text-muted">{{ formatSize(f.size) }}</span>
+              <button class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm btn-danger" @click="deleteFile(u._id, u.datastore, f.path)">Supprimer</button>
+            </div>
+          </template>
+        </div>
       </div>
     </section>
 
@@ -210,8 +223,12 @@ async function listUploads() {
   const query = filterDatastoreId.value ? `?datastore=${filterDatastoreId.value}&limit=1000` : '?limit=1000'
   const res = await api.get(`/administrator/uploads${query}`)
   loading.value = false
-  if (res.ok) uploads.value = Array.isArray(res.data) ? res.data : (res.data?.list ?? [])
-  else response.value = res
+  if (res.ok) {
+    uploads.value = Array.isArray(res.data) ? res.data : (res.data?.list ?? [])
+    loadAllTrees()
+  } else {
+    response.value = res
+  }
 }
 
 // ─── édition ──────────────────────────────────────────────────────────────────
@@ -247,6 +264,52 @@ async function deleteUpload(id, datastoreId) {
   response.value = await api.delete(`/datastores/${datastoreId}/uploads/${id}`)
   loading.value = false
   if (response.value.ok) await listUploads()
+}
+
+// ─── arborescence des fichiers ────────────────────────────────────────────────
+
+const treeMap = ref({})   // uploadId → 'loading' | TreeNode[]
+
+async function deleteFile(uploadId, datastoreId, path) {
+  if (!confirm(`Supprimer le fichier ${path} ?`)) return
+  const res = await api.delete(`/datastores/${datastoreId}/uploads/${uploadId}/data?path=${encodeURIComponent(path)}`)
+  if (res.ok) {
+    const res2 = await api.get(`/datastores/${datastoreId}/uploads/${uploadId}/tree`)
+    treeMap.value[uploadId] = res2.ok ? (res2.data ?? []) : []
+  } else {
+    response.value = res
+  }
+}
+
+function loadAllTrees() {
+  treeMap.value = {}
+  for (const u of uploads.value) {
+    treeMap.value[u._id] = 'loading'
+    api.get(`/datastores/${u.datastore}/uploads/${u._id}/tree`)
+      .then(res => { treeMap.value[u._id] = res.ok ? (res.data ?? []) : [] })
+  }
+}
+
+function flattenTree(nodes, prefix = '') {
+  if (!Array.isArray(nodes)) return []
+  const result = []
+  for (const node of nodes) {
+    const path = prefix ? `${prefix}/${node.name}` : node.name
+    if (node.children?.length) {
+      result.push(...flattenTree(node.children, path))
+    } else {
+      result.push({ path, size: node.size })
+    }
+  }
+  return result
+}
+
+function formatSize(bytes) {
+  if (bytes == null) return ''
+  if (bytes < 1024) return `${bytes} o`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} Ko`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} Mo`
+  return `${(bytes / 1024 ** 3).toFixed(2)} Go`
 }
 
 // ─── dépôt sur livraison existante ────────────────────────────────────────────
@@ -380,3 +443,20 @@ async function closeAndRunChecks() {
   checksDone.value = true
 }
 </script>
+
+<style scoped>
+.upload-tree {
+  margin-top: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: var(--background-alt-grey-main, #f6f6f6);
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+.tree-file {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+.tree-path { font-family: monospace; }
+.tree-size { margin-left: 1rem; white-space: nowrap; }
+</style>
