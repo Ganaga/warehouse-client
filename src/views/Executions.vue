@@ -1,16 +1,16 @@
 <template>
   <div class="page">
-    <h1>Exécutions de vérification</h1>
+    <h1 class="fr-h3">Exécutions de vérification</h1>
 
-    <section class="card">
+    <section class="panel">
       <div class="row">
-        <input v-model="datastoreId" placeholder="ID du datastore" class="input-id" />
-        <button @click="listExecutions" :disabled="!datastoreId || loading">Rafraîchir</button>
+        <input v-model="datastoreId" placeholder="ID du datastore" class="fr-input" />
+        <button class="fr-btn fr-btn--secondary" @click="listExecutions" :disabled="!datastoreId || loading">Rafraîchir</button>
       </div>
     </section>
 
-    <section v-if="executions.length" class="card">
-      <h2>Exécutions</h2>
+    <section v-if="executions.length" class="panel">
+      <h2 class="fr-h6">Exécutions</h2>
       <div v-for="ex in executions" :key="ex._id" class="config-item">
         <div class="config-item__header">
           <div class="config-item__info">
@@ -18,28 +18,28 @@
             <span class="config-item__meta">{{ ex._id }}</span>
           </div>
           <div>
-            <button @click="loadExecution(ex._id)">Détail</button>
-            <button @click="loadLogs(ex._id)">Logs</button>
-            <button class="btn-danger" @click="cancelExecution(ex._id)">Annuler</button>
+            <button class="fr-btn fr-btn--secondary" @click="loadExecution(ex._id)">Détail</button>
+            <button class="fr-btn fr-btn--secondary" @click="loadLogs(ex._id)">Logs</button>
+            <button class="fr-btn fr-btn--secondary btn-danger" @click="cancelExecution(ex._id)">Annuler</button>
           </div>
         </div>
       </div>
     </section>
 
-    <section v-if="detail !== null" class="card">
-      <h2>Détail — {{ detailId }}</h2>
+    <section v-if="detail !== null" class="panel">
+      <h2 class="fr-h6">Détail — {{ detailId }}</h2>
       <pre class="json-pre">{{ JSON.stringify(detail, null, 2) }}</pre>
     </section>
 
-    <section v-if="logs !== null" class="card">
-      <h2>Logs — {{ logsId }}</h2>
+    <section v-if="logs !== null" class="panel">
+      <h2 class="fr-h6">Logs — {{ logsId }}</h2>
       <pre class="json-pre">{{ typeof logs === 'string' ? logs : JSON.stringify(logs, null, 2) }}</pre>
     </section>
 
-    <section v-if="response" class="card response" :class="{ error: !response.ok }">
-      <strong>{{ response.status }}</strong>
-      <pre>{{ JSON.stringify(response.data, null, 2) }}</pre>
-    </section>
+    <div v-if="response" class="fr-alert fr-mt-2w" :class="response.ok ? 'fr-alert--success' : 'fr-alert--error'">
+      <h3 class="fr-alert__title">{{ response.status }}</h3>
+      <pre class="json-pre">{{ JSON.stringify(response.data, null, 2) }}</pre>
+    </div>
   </div>
 </template>
 
@@ -61,7 +61,7 @@ async function listExecutions() {
   response.value = null
   detail.value = null
   logs.value = null
-  const res = await api.get(`/datastores/${datastoreId.value}/checks/executions`)
+  const res = await api.get(`/datastores/${datastoreId.value}/checks/executions?limit=1000`)
   loading.value = false
   if (res.ok) {
     executions.value = Array.isArray(res.data) ? res.data : (res.data?.list ?? [])

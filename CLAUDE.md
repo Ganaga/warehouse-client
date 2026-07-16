@@ -24,7 +24,7 @@ Pas d'OAuth2. Chaque requête API porte le header `X-Keycloak-Id` avec l'UUID du
 
 ### Couche API (`src/api/`)
 
-- `client.js` : fonction `request(method, path, body)` centrale — lit `identity.accountId`, préfixe le path avec `/api`, gère la désérialisation JSON. Exposé aussi via `api.get/post/put/patch/delete`.
+- `client.js` : fonction `request(method, path, body)` centrale — lit `identity.accountId`, préfixe le path avec `/api`, gère la désérialisation JSON. Exposé via `api.get/post/put/patch/delete`. `api.uploadFile(path, file)` envoie un `multipart/form-data` (sans `Content-Type` JSON) pour le dépôt de fichiers de livraison.
 - `configTemplates.js` : templates JSON par défaut pour chacun des 10 types de configuration (`WFS`, `WMS-VECTOR`, `WMTS-TMS`, `WMS-RASTER`, `DOWNLOAD`, `ITINERARY-ISOCURVE`, `ALTIMETRY`, `SEARCH`, `VECTOR-TMS`, `API-FEATURES`). L'API utilise `SNAKE_CASE` globalement (stratégie Jackson configurée dans gpf-warehouse).
 
 ### Navigation (`src/router/`)
@@ -48,6 +48,11 @@ Le sidebar (`SideNav.vue`) ouvre automatiquement le groupe qui contient la route
 | `/configurations` | Accès administrateur | `GET /administrator/configurations`, `POST/PUT/DELETE /datastores/{id}/configurations` |
 | `/endpoints` | Accès administrateur | `GET/POST/PATCH/DELETE /administrator/endpoints` |
 | `/entrepot` | Entrepôt | `GET /administrator/datastores` puis `GET /datastores/{id}` pour chaque |
+| `/livraisons` | Livraisons et vérifications | `GET/POST /administrator/uploads`, `POST /datastores/{id}/uploads`, `open/close/data/checks` |
+| `/verifications` | Livraisons et vérifications | `GET/POST/PATCH/DELETE /administrator/checks` |
+| `/executions` | Livraisons et vérifications | `GET/DELETE /datastores/{id}/checks/executions`, `logs` |
+
+La page `/livraisons` suit un wizard 3 étapes : créer la livraison → déposer les fichiers (via `api.uploadFile`) → fermer et lancer les vérifications.
 
 ### Ajouter une nouvelle page
 

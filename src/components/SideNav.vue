@@ -1,26 +1,40 @@
 <template>
-  <nav class="sidenav">
-    <div v-for="group in NAV_GROUPS" :key="group.label" class="sidenav__group">
-      <button
-        class="sidenav__group-toggle"
-        :class="{ 'is-open': openGroups.has(group.label) }"
-        @click="toggle(group.label)"
-      >
-        <span class="sidenav__chevron">{{ openGroups.has(group.label) ? '▾' : '▸' }}</span>
-        {{ group.label }}
-      </button>
-      <div v-show="openGroups.has(group.label)" class="sidenav__links">
-        <RouterLink
-          v-for="link in group.links"
-          :key="link.to"
-          :to="link.to"
-          class="sidenav__link"
+  <div class="app-sidemenu">
+    <nav class="fr-sidemenu" aria-label="Navigation">
+      <div class="fr-sidemenu__inner">
+        <div
+          v-for="group in NAV_GROUPS"
+          :key="group.label"
+          class="fr-sidemenu__item"
         >
-          {{ link.label }}
-        </RouterLink>
+          <button
+            class="fr-sidemenu__btn"
+            :aria-expanded="openGroups.has(group.label) ? 'true' : 'false'"
+            @click="toggle(group.label)"
+          >
+            {{ group.label }}
+          </button>
+          <div v-show="openGroups.has(group.label)">
+            <ul class="fr-sidemenu__list">
+              <li
+                v-for="link in group.links"
+                :key="link.to"
+                class="fr-sidemenu__item"
+              >
+                <RouterLink
+                  class="fr-sidemenu__link"
+                  :to="link.to"
+                  :aria-current="route.path === link.to ? 'page' : undefined"
+                >
+                  {{ link.label }}
+                </RouterLink>
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
-    </div>
-  </nav>
+    </nav>
+  </div>
 </template>
 
 <script setup>

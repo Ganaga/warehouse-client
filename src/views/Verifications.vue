@@ -1,16 +1,16 @@
 <template>
   <div class="page">
-    <h1>Vérifications</h1>
+    <h1 class="fr-h3">Vérifications</h1>
 
-    <section class="card">
+    <section class="panel">
       <div class="row">
-        <button @click="listChecks" :disabled="loading">Rafraîchir</button>
-        <button @click="startCreate">Nouvelle</button>
+        <button class="fr-btn fr-btn--secondary" @click="listChecks" :disabled="loading">Rafraîchir</button>
+        <button class="fr-btn" @click="startCreate">Nouvelle</button>
       </div>
     </section>
 
-    <section v-if="checks.length" class="card">
-      <h2>Vérifications existantes</h2>
+    <section v-if="checks.length" class="panel">
+      <h2 class="fr-h6">Vérifications existantes</h2>
       <div v-for="c in checks" :key="c._id" class="config-item">
         <div class="config-item__header">
           <div class="config-item__info">
@@ -18,32 +18,32 @@
             <span class="config-item__meta">{{ c._id }}</span>
           </div>
           <div>
-            <button @click="loadCheck(c._id)">Éditer</button>
-            <button class="btn-danger" @click="deleteCheck(c._id)">Supprimer</button>
+            <button class="fr-btn fr-btn--secondary" @click="loadCheck(c._id)">Éditer</button>
+            <button class="fr-btn fr-btn--secondary btn-danger" @click="deleteCheck(c._id)">Supprimer</button>
           </div>
         </div>
       </div>
     </section>
 
-    <section v-if="editing !== null" class="card">
-      <h2>{{ editingId ? `Éditer ${editingId}` : 'Nouvelle vérification' }}</h2>
+    <section v-if="editing !== null" class="panel">
+      <h2 class="fr-h6">{{ editingId ? `Éditer ${editingId}` : 'Nouvelle vérification' }}</h2>
       <JsonEditor v-model="editing" :rows="16">
         <template #actions="{ parsedJson, isValid }">
-          <button v-if="editingId" @click="updateCheck(parsedJson)" :disabled="!isValid || loading">
+          <button v-if="editingId" class="fr-btn" @click="updateCheck(parsedJson)" :disabled="!isValid || loading">
             Mettre à jour (PATCH)
           </button>
-          <button v-else @click="createCheck(parsedJson)" :disabled="!isValid || loading">
+          <button v-else class="fr-btn" @click="createCheck(parsedJson)" :disabled="!isValid || loading">
             Créer (POST)
           </button>
-          <button @click="cancelEdit">Annuler</button>
+          <button class="fr-btn fr-btn--secondary" @click="cancelEdit">Annuler</button>
         </template>
       </JsonEditor>
     </section>
 
-    <section v-if="response" class="card response" :class="{ error: !response.ok }">
-      <strong>{{ response.status }}</strong>
-      <pre>{{ JSON.stringify(response.data, null, 2) }}</pre>
-    </section>
+    <div v-if="response" class="fr-alert fr-mt-2w" :class="response.ok ? 'fr-alert--success' : 'fr-alert--error'">
+      <h3 class="fr-alert__title">{{ response.status }}</h3>
+      <pre class="json-pre">{{ JSON.stringify(response.data, null, 2) }}</pre>
+    </div>
   </div>
 </template>
 
@@ -63,7 +63,7 @@ onMounted(listChecks)
 async function listChecks() {
   loading.value = true
   response.value = null
-  const res = await api.get('/administrator/checks')
+  const res = await api.get('/administrator/checks?limit=1000')
   loading.value = false
   if (res.ok) {
     checks.value = Array.isArray(res.data) ? res.data : (res.data?.list ?? [])

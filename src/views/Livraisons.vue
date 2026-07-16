@@ -1,18 +1,18 @@
 <template>
   <div class="page">
-    <h1>Livraisons</h1>
+    <h1 class="fr-h3">Livraisons</h1>
 
     <!-- Barre de contrôle principale -->
-    <section class="card">
+    <section class="panel">
       <div class="row">
-        <input v-model="filterDatastoreId" placeholder="Filtrer par datastore ID (optionnel)" class="input-id" />
-        <button @click="listUploads" :disabled="loading">Rafraîchir</button>
-        <button @click="startWizard" :disabled="!!wizard">Nouvelle livraison</button>
+        <DatastoreSelect v-model="filterDatastoreId" />
+        <button class="fr-btn fr-btn--secondary" @click="listUploads" :disabled="loading">Rafraîchir</button>
+        <button class="fr-btn" @click="startWizard" :disabled="!!wizard">Nouvelle livraison</button>
       </div>
     </section>
 
     <!-- Wizard de création -->
-    <section v-if="wizard" class="card wizard">
+    <section v-if="wizard" class="panel wizard">
       <div class="wizard-steps">
         <span :class="['wizard-step', { active: wizard === 'create', done: wizardStep > 1 }]">1 · Créer</span>
         <span class="wizard-sep">›</span>
@@ -23,87 +23,87 @@
 
       <!-- Étape 1 : création -->
       <template v-if="wizard === 'create'">
-        <h2>Créer la livraison</h2>
+        <h2 class="fr-h5">Créer la livraison</h2>
         <div class="form-grid">
-          <label>Datastore ID *</label>
-          <input v-model="form.datastoreId" class="input-id" placeholder="UUID du datastore" />
+          <label>Datastore *</label>
+          <DatastoreSelect v-model="form.datastoreId" />
 
           <label>Nom *</label>
-          <input v-model="form.name" class="input-id" placeholder="nom de la livraison" />
+          <input v-model="form.name" class="fr-input" placeholder="nom de la livraison" />
 
           <label>Description *</label>
-          <input v-model="form.description" class="input-id" placeholder="description" />
+          <input v-model="form.description" class="fr-input" placeholder="description" />
 
           <label>Type *</label>
-          <select v-model="form.type" class="type-select">
+          <select v-model="form.type" class="fr-select">
             <option value="">— Choisir —</option>
             <option v-for="t in UPLOAD_TYPES" :key="t" :value="t">{{ t }}</option>
           </select>
 
           <label>SRS *</label>
-          <input v-model="form.srs" class="input-id" placeholder="ex : EPSG:4326" />
+          <input v-model="form.srs" class="fr-input" placeholder="ex : EPSG:4326" />
         </div>
-        <div class="row" style="margin-top: 1rem">
-          <button @click="createUpload" :disabled="!canCreate || loading">
+        <div class="row fr-mt-2w">
+          <button class="fr-btn" @click="createUpload" :disabled="!canCreate || loading">
             {{ loading ? 'Création…' : 'Créer' }}
           </button>
-          <button @click="cancelWizard">Annuler</button>
+          <button class="fr-btn fr-btn--secondary" @click="cancelWizard">Annuler</button>
         </div>
-        <p v-if="wizardError" class="text-error">{{ wizardError }}</p>
+        <p v-if="wizardError" class="fr-error-text fr-mt-1w">{{ wizardError }}</p>
       </template>
 
       <!-- Étape 2 : dépôt de fichiers -->
       <template v-if="wizard === 'upload'">
-        <h2>Déposer les fichiers</h2>
+        <h2 class="fr-h5">Déposer les fichiers</h2>
         <p class="text-muted">Livraison <strong>{{ uploadId }}</strong> créée et ouverte.</p>
 
         <div class="form-grid">
           <label>Fichiers</label>
-          <input type="file" multiple @change="onFilesChange" />
+          <input type="file" multiple @change="onFilesChange" class="fr-upload" />
         </div>
 
         <div v-if="fileEntries.length" class="file-list">
           <div v-for="(entry, i) in fileEntries" :key="i" class="file-entry">
             <span class="file-name">{{ entry.file.name }}</span>
             <span class="file-sep">→</span>
-            <input v-model="entry.path" class="input-id file-path" placeholder="chemin dans la livraison" />
-            <span v-if="entry.status === 'ok'" class="badge badge-ok">✓</span>
-            <span v-else-if="entry.status === 'error'" class="badge badge-error" :title="entry.error">✗</span>
+            <input v-model="entry.path" class="fr-input file-path" placeholder="chemin dans la livraison" />
+            <span v-if="entry.status === 'ok'" class="fr-badge fr-badge--success">✓</span>
+            <span v-else-if="entry.status === 'error'" class="fr-badge fr-badge--error" :title="entry.error">✗</span>
             <span v-else-if="entry.status === 'uploading'" class="text-muted">…</span>
           </div>
         </div>
 
-        <div class="row" style="margin-top: 1rem">
-          <button @click="uploadFiles" :disabled="!fileEntries.length || loading">
+        <div class="row fr-mt-2w">
+          <button class="fr-btn" @click="uploadFiles" :disabled="!fileEntries.length || loading">
             {{ loading ? 'Dépôt en cours…' : 'Déposer' }}
           </button>
-          <button @click="proceedToChecks" :disabled="loading">Continuer →</button>
-          <button @click="cancelWizard">Abandonner</button>
+          <button class="fr-btn fr-btn--secondary" @click="proceedToChecks" :disabled="loading">Continuer →</button>
+          <button class="fr-btn fr-btn--secondary" @click="cancelWizard">Abandonner</button>
         </div>
-        <p v-if="wizardError" class="text-error">{{ wizardError }}</p>
+        <p v-if="wizardError" class="fr-error-text fr-mt-1w">{{ wizardError }}</p>
       </template>
 
       <!-- Étape 3 : vérifications -->
       <template v-if="wizard === 'checks'">
-        <h2>Lancer les vérifications</h2>
+        <h2 class="fr-h5">Lancer les vérifications</h2>
         <p class="text-muted">Livraison <strong>{{ uploadId }}</strong> prête.</p>
         <p class="text-muted">Les vérifications standard et de type seront lancées automatiquement.</p>
-        <div class="row" style="margin-top: 1rem">
-          <button @click="closeAndRunChecks" :disabled="loading">
+        <div class="row fr-mt-2w">
+          <button class="fr-btn" @click="closeAndRunChecks" :disabled="loading">
             {{ loading ? 'En cours…' : 'Fermer et lancer les vérifications' }}
           </button>
-          <button @click="cancelWizard">Terminer sans vérifier</button>
+          <button class="fr-btn fr-btn--secondary" @click="cancelWizard">Terminer sans vérifier</button>
         </div>
-        <div v-if="checksDone" class="badge badge-ok" style="margin-top: 0.75rem; display: inline-block; padding: 0.4rem 0.75rem">
+        <div v-if="checksDone" class="fr-badge fr-badge--success fr-mt-2w">
           Vérifications lancées
         </div>
-        <p v-if="wizardError" class="text-error">{{ wizardError }}</p>
+        <p v-if="wizardError" class="fr-error-text fr-mt-1w">{{ wizardError }}</p>
       </template>
     </section>
 
     <!-- Liste des livraisons -->
-    <section v-if="uploads.length" class="card">
-      <h2>Livraisons existantes</h2>
+    <section v-if="uploads.length" class="panel">
+      <h2 class="fr-h6">Livraisons existantes</h2>
       <div v-for="u in uploads" :key="u._id" class="config-item">
         <div class="config-item__header">
           <div class="config-item__info">
@@ -111,31 +111,59 @@
             <span class="config-item__meta">{{ u._id }} · datastore {{ u.datastore }} · {{ u.status }}</span>
           </div>
           <div>
-            <button @click="loadUpload(u._id, u.datastore)">Éditer</button>
-            <button class="btn-danger" @click="deleteUpload(u._id, u.datastore)">Supprimer</button>
+            <button v-if="u.status === 'OPEN'" class="fr-btn fr-btn--secondary" @click="openDepositPanel(u._id, u.datastore)">Déposer des fichiers</button>
+            <button v-if="u.status === 'OPEN'" class="fr-btn fr-btn--secondary" @click="closeUpload(u._id, u.datastore)" :disabled="loading">Fermer</button>
+            <button class="fr-btn fr-btn--secondary" @click="loadUpload(u._id, u.datastore)">Éditer</button>
+            <button class="fr-btn fr-btn--secondary btn-danger" @click="deleteUpload(u._id, u.datastore)">Supprimer</button>
           </div>
         </div>
       </div>
     </section>
 
+    <!-- Dépôt de fichiers sur une livraison ouverte existante -->
+    <section v-if="depositTarget" class="panel">
+      <h2 class="fr-h6">Déposer des fichiers — {{ depositTarget.uploadId }}</h2>
+      <div class="form-grid">
+        <label>Fichiers</label>
+        <input type="file" multiple @change="onDepositFilesChange" class="fr-upload" />
+      </div>
+      <div v-if="depositEntries.length" class="file-list">
+        <div v-for="(entry, i) in depositEntries" :key="i" class="file-entry">
+          <span class="file-name">{{ entry.file.name }}</span>
+          <span class="file-sep">→</span>
+          <input v-model="entry.path" class="fr-input file-path" placeholder="chemin dans la livraison" />
+          <span v-if="entry.status === 'ok'" class="fr-badge fr-badge--success">✓</span>
+          <span v-else-if="entry.status === 'error'" class="fr-badge fr-badge--error" :title="entry.error">✗</span>
+          <span v-else-if="entry.status === 'uploading'" class="text-muted">…</span>
+        </div>
+      </div>
+      <div class="row fr-mt-2w">
+        <button class="fr-btn" @click="depositFiles" :disabled="!depositEntries.length || loading">
+          {{ loading ? 'Dépôt en cours…' : 'Déposer' }}
+        </button>
+        <button class="fr-btn fr-btn--secondary" @click="depositTarget = null">Fermer le panneau</button>
+      </div>
+      <p v-if="depositError" class="fr-error-text fr-mt-1w">{{ depositError }}</p>
+    </section>
+
     <!-- Édition d'une livraison existante -->
-    <section v-if="editing !== null" class="card">
-      <h2>Éditer {{ editingId }}</h2>
+    <section v-if="editing !== null" class="panel">
+      <h2 class="fr-h6">Éditer {{ editingId }}</h2>
       <JsonEditor v-model="editing" :rows="12">
         <template #actions="{ parsedJson, isValid }">
-          <button @click="updateUpload(parsedJson)" :disabled="!isValid || loading">
+          <button class="fr-btn" @click="updateUpload(parsedJson)" :disabled="!isValid || loading">
             Mettre à jour (PATCH)
           </button>
-          <button @click="cancelEdit">Annuler</button>
+          <button class="fr-btn fr-btn--secondary" @click="cancelEdit">Annuler</button>
         </template>
       </JsonEditor>
     </section>
 
     <!-- Réponse API -->
-    <section v-if="response" class="card response" :class="{ error: !response.ok }">
-      <strong>{{ response.status }}</strong>
-      <pre>{{ JSON.stringify(response.data, null, 2) }}</pre>
-    </section>
+    <div v-if="response" class="fr-alert fr-mt-2w" :class="response.ok ? 'fr-alert--success' : 'fr-alert--error'">
+      <h3 class="fr-alert__title">{{ response.status }}</h3>
+      <pre class="json-pre">{{ JSON.stringify(response.data, null, 2) }}</pre>
+    </div>
   </div>
 </template>
 
@@ -143,6 +171,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { api } from '../api/client'
 import JsonEditor from '../components/JsonEditor.vue'
+import DatastoreSelect from '../components/DatastoreSelect.vue'
 
 const UPLOAD_TYPES = ['VECTOR', 'RASTER', 'ARCHIVE', 'ROK4-PYRAMID', 'INDEX', 'HISTORIC-IMAGERY', 'POINT-CLOUD', 'PYRAMID-3D']
 
@@ -178,7 +207,7 @@ onMounted(listUploads)
 async function listUploads() {
   loading.value = true
   response.value = null
-  const query = filterDatastoreId.value ? `?datastore=${filterDatastoreId.value}` : ''
+  const query = filterDatastoreId.value ? `?datastore=${filterDatastoreId.value}&limit=1000` : '?limit=1000'
   const res = await api.get(`/administrator/uploads${query}`)
   loading.value = false
   if (res.ok) uploads.value = Array.isArray(res.data) ? res.data : (res.data?.list ?? [])
@@ -220,6 +249,46 @@ async function deleteUpload(id, datastoreId) {
   if (response.value.ok) await listUploads()
 }
 
+// ─── dépôt sur livraison existante ────────────────────────────────────────────
+
+const depositTarget = ref(null)   // { uploadId, datastoreId }
+const depositEntries = ref([])
+const depositError = ref(null)
+
+function openDepositPanel(uploadId, datastoreId) {
+  depositTarget.value = { uploadId, datastoreId }
+  depositEntries.value = []
+  depositError.value = null
+}
+
+function onDepositFilesChange(e) {
+  depositEntries.value = Array.from(e.target.files).map(file => ({
+    file, path: file.name, status: null, error: null,
+  }))
+}
+
+async function depositFiles() {
+  loading.value = true
+  depositError.value = null
+  const { uploadId, datastoreId } = depositTarget.value
+  for (const entry of depositEntries.value) {
+    entry.status = 'uploading'
+    const path = encodeURIComponent(entry.path)
+    const res = await api.uploadFile(`/datastores/${datastoreId}/uploads/${uploadId}/data?path=${path}`, entry.file)
+    entry.status = res.ok ? 'ok' : 'error'
+    if (!res.ok) entry.error = `${res.status} : ${JSON.stringify(res.data)}`
+  }
+  loading.value = false
+}
+
+async function closeUpload(id, datastoreId) {
+  if (!confirm(`Fermer la livraison ${id} ?`)) return
+  loading.value = true
+  response.value = await api.post(`/datastores/${datastoreId}/uploads/${id}/close`)
+  loading.value = false
+  if (response.value.ok) await listUploads()
+}
+
 // ─── wizard ───────────────────────────────────────────────────────────────────
 
 function startWizard() {
@@ -253,10 +322,9 @@ async function createUpload() {
   }
   uploadId.value = res.data._id
 
-  // ouverture immédiate
   const openRes = await api.post(`/datastores/${form.value.datastoreId}/uploads/${uploadId.value}/open`)
   loading.value = false
-  if (!openRes.ok) {
+  if (!openRes.ok && openRes.status !== 409) {
     wizardError.value = `Livraison créée mais erreur à l'ouverture ${openRes.status} : ${JSON.stringify(openRes.data)}`
     return
   }

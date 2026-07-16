@@ -1,25 +1,25 @@
 <template>
   <div class="page">
-    <h1>Entrepôt</h1>
+    <h1 class="fr-h3">Entrepôt</h1>
 
-    <section class="card">
+    <section class="panel">
       <div class="row">
-        <button @click="load" :disabled="loading">Rafraîchir</button>
+        <button class="fr-btn fr-btn--secondary" @click="load" :disabled="loading">Rafraîchir</button>
         <span v-if="loading" class="text-muted">Chargement…</span>
       </div>
     </section>
 
-    <section v-if="error" class="card response error">
-      <p class="text-error">{{ error }}</p>
-    </section>
+    <div v-if="error" class="fr-alert fr-alert--error fr-mt-2w">
+      <p>{{ error }}</p>
+    </div>
 
-    <section v-for="ds in datastores" :key="ds.id" class="card">
+    <section v-for="ds in datastores" :key="ds.id" class="panel">
       <div class="entrepot-header" @click="toggle(ds.id)">
-        <span class="sidenav__chevron">{{ open.has(ds.id) ? '▾' : '▸' }}</span>
+        <span>{{ open.has(ds.id) ? '▾' : '▸' }}</span>
         <strong>{{ ds.name }}</strong>
         <span class="config-item__meta">{{ ds.id }}</span>
         <span v-if="ds.loading" class="text-muted" style="margin-left: auto">Chargement…</span>
-        <span v-else-if="ds.error" class="text-error" style="margin-left: auto">{{ ds.error }}</span>
+        <span v-else-if="ds.error" class="fr-error-text" style="margin-left: auto">{{ ds.error }}</span>
       </div>
       <div v-show="open.has(ds.id)" class="entrepot-detail">
         <pre v-if="ds.detail" class="json-pre">{{ JSON.stringify(ds.detail, null, 2) }}</pre>
@@ -44,7 +44,7 @@ async function load() {
   error.value = null
   open.value = new Set()
 
-  const res = await api.get('/administrator/datastores')
+  const res = await api.get('/administrator/datastores?limit=1000')
   loading.value = false
 
   if (!res.ok) {
