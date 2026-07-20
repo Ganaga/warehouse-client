@@ -37,6 +37,8 @@ Le sidebar (`SideNav.vue`) ouvre automatiquement le groupe qui contient la route
 ### Composants
 
 - `JsonEditor.vue` : textarea JSON réutilisable avec validation parse-time. Expose un slot `#actions` recevant `{ parsedJson, isValid }` pour les boutons d'action. La prop `modelValue` (v-model) est l'objet JS, pas la string.
+- `DatastoreSelect.vue` : `<select>` v-model qui charge automatiquement la liste des datastores via `GET /administrator/datastores`. Utilisé dans les pages nécessitant un contexte datastore.
+- `EndpointSelect.vue` : `<select>` v-model qui charge automatiquement la liste des endpoints via `GET /administrator/endpoints`.
 - `NavBar.vue` : header avec sélecteur de compte.
 - `SideNav.vue` : sidebar avec groupes repliables.
 
@@ -47,12 +49,18 @@ Le sidebar (`SideNav.vue`) ouvre automatiquement le groupe qui contient la route
 | `/datastores` | Accès administrateur | `GET/POST/PATCH/DELETE /administrator/datastores` |
 | `/configurations` | Accès administrateur | `GET /administrator/configurations`, `POST/PUT/DELETE /datastores/{id}/configurations` |
 | `/endpoints` | Accès administrateur | `GET/POST/PATCH/DELETE /administrator/endpoints` |
+| `/storages` | Accès administrateur | `GET/POST/PATCH/DELETE /administrator/storages` — création avec `type_infos` polymorphe par type (POSTGRESQL, S3, FILESYSTEM, OPENSEARCH) ; PATCH limité à `name`, `labels`, `writable` |
+| `/traitements` | Accès administrateur | `GET/POST/PATCH/DELETE /administrator/processings` — PATCH limité à `name`, `description`, `orchestrator_job_name`, `priority` ; création par JsonEditor avec template complet |
+| `/traitements/executions` | Traitements | `GET/POST /datastores/{id}/processings/executions`, `POST .../launch`, `POST .../abort`, `DELETE`, `GET .../logs` — sélection datastore + traitement, table guide des paramètres, JsonEditor pré-rempli, actions lancer/annuler/supprimer |
 | `/entrepot` | Entrepôt | `GET /administrator/datastores` puis `GET /datastores/{id}` pour chaque |
-| `/livraisons` | Livraisons et vérifications | `GET/POST /administrator/uploads`, `POST /datastores/{id}/uploads`, `open/close/data/checks` |
+| `/livraisons` | Livraisons et vérifications | `GET/POST /administrator/uploads`, `POST /datastores/{id}/uploads`, `open/close/data/checks`, `DELETE /datastores/{id}/uploads/{uploadId}/data?path=…` |
 | `/verifications` | Livraisons et vérifications | `GET/POST/PATCH/DELETE /administrator/checks` |
 | `/executions` | Livraisons et vérifications | `GET/DELETE /datastores/{id}/checks/executions`, `logs` |
+| `/permissions` | Gestion des permissions | `GET/POST/PATCH/DELETE /datastores/{id}/permissions`, `GET /datastores/{id}/offerings`, `GET /administrator/users`, `GET /administrator/communities` |
 
-La page `/livraisons` suit un wizard 3 étapes : créer la livraison → déposer les fichiers (via `api.uploadFile`) → fermer et lancer les vérifications.
+La page `/livraisons` suit un wizard 3 étapes : créer la livraison → déposer les fichiers (via `api.uploadFile`) → fermer et lancer les vérifications. Au listing, l'arborescence de chaque livraison est chargée automatiquement (`GET /data`) avec affichage inline des fichiers (taille formatée) et suppression à la volée fichier par fichier.
+
+La page `/permissions` permet de créer des permissions de type `ACCOUNT` ou `COMMUNITY` avec sélecteur d'offerings, d'utilisateurs et de communautés chargés depuis l'API.
 
 ### Ajouter une nouvelle page
 

@@ -12,6 +12,12 @@ export const NAV_GROUPS = [
     ],
   },
   {
+    label: 'Traitements',
+    links: [
+      { to: '/traitements/executions', label: 'Exécutions' },
+    ],
+  },
+  {
     label: 'Livraisons et vérifications',
     links: [
       { to: '/livraisons', label: 'Livraisons' },
@@ -25,6 +31,8 @@ export const NAV_GROUPS = [
       { to: '/datastores', label: 'Datastores' },
       { to: '/configurations', label: 'Configurations' },
       { to: '/endpoints', label: 'Endpoints' },
+      { to: '/storages', label: 'Stockages' },
+      { to: '/traitements', label: 'Traitements' },
     ],
   },
 ]

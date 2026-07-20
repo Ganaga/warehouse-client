@@ -7,6 +7,9 @@ import Livraisons from '../views/Livraisons.vue'
 import Verifications from '../views/Verifications.vue'
 import Executions from '../views/Executions.vue'
 import Permissions from '../views/Permissions.vue'
+import Storages from '../views/Storages.vue'
+import Traitements from '../views/Traitements.vue'
+import ExecutionsTraitements from '../views/ExecutionsTraitements.vue'
 
 export default createRouter({
   history: createWebHistory(),
@@ -15,6 +18,9 @@ export default createRouter({
     { path: '/datastores', component: Datastores },
     { path: '/configurations', component: Configurations },
     { path: '/endpoints', component: Endpoints },
+    { path: '/storages', component: Storages },
+    { path: '/traitements', component: Traitements },
+    { path: '/traitements/executions', component: ExecutionsTraitements },
     { path: '/entrepot', component: Entrepot },
     { path: '/livraisons', component: Livraisons },
     { path: '/verifications', component: Verifications },
