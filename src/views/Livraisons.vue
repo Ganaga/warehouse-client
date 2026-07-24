@@ -6,8 +6,8 @@
     <section class="panel">
       <div class="row">
         <DatastoreSelect v-model="filterDatastoreId" />
-        <button class="fr-btn fr-btn--secondary" @click="listUploads" :disabled="loading">Rafraîchir</button>
-        <button class="fr-btn" @click="startWizard" :disabled="!!wizard">Nouvelle livraison</button>
+        <button class="fr-btn fr-btn--secondary" @click="listUploads" :disabled="loading || !filterDatastoreId">Rafraîchir</button>
+        <button class="fr-btn" @click="startWizard" :disabled="!!wizard || !filterDatastoreId">Nouvelle livraison</button>
       </div>
     </section>
 
@@ -25,9 +25,6 @@
       <template v-if="wizard === 'create'">
         <h2 class="fr-h5">Créer la livraison</h2>
         <div class="form-grid">
-          <label>Datastore *</label>
-          <DatastoreSelect v-model="form.datastoreId" />
-
           <label>Nom *</label>
           <input v-model="form.name" class="fr-input" placeholder="nom de la livraison" />
 
@@ -101,20 +98,25 @@
       </template>
     </section>
 
+    <!-- Message si pas de datastore sélectionné -->
+    <section v-if="!filterDatastoreId" class="panel">
+      <p class="text-muted">Sélectionnez un datastore pour afficher les livraisons.</p>
+    </section>
+
     <!-- Liste des livraisons -->
-    <section v-if="uploads.length" class="panel">
+    <section v-else-if="uploads.length" class="panel">
       <h2 class="fr-h6">Livraisons existantes</h2>
       <div v-for="u in uploads" :key="u._id" class="config-item">
         <div class="config-item__header">
           <div class="config-item__info">
             <strong>{{ u.name }}</strong>
-            <span class="config-item__meta">{{ u._id }} · datastore {{ u.datastore }} · {{ u.status }}</span>
+            <span class="config-item__meta">{{ u._id }} · {{ u.status }}</span>
           </div>
           <div>
-            <button v-if="u.status === 'OPEN'" class="fr-btn fr-btn--secondary" @click="openDepositPanel(u._id, u.datastore)">Déposer des fichiers</button>
-            <button v-if="u.status === 'OPEN'" class="fr-btn fr-btn--secondary" @click="closeUpload(u._id, u.datastore)" :disabled="loading">Fermer</button>
-            <button class="fr-btn fr-btn--secondary" @click="loadUpload(u._id, u.datastore)">Éditer</button>
-            <button class="fr-btn fr-btn--secondary btn-danger" @click="deleteUpload(u._id, u.datastore)">Supprimer</button>
+            <button v-if="u.status === 'OPEN'" class="fr-btn fr-btn--secondary" @click="openDepositPanel(u._id, filterDatastoreId)">Déposer des fichiers</button>
+            <button v-if="u.status === 'OPEN'" class="fr-btn fr-btn--secondary" @click="closeUpload(u._id, filterDatastoreId)" :disabled="loading">Fermer</button>
+            <button class="fr-btn fr-btn--secondary" @click="loadUpload(u._id, filterDatastoreId)">Éditer</button>
+            <button class="fr-btn fr-btn--secondary btn-danger" @click="deleteUpload(u._id, filterDatastoreId)">Supprimer</button>
           </div>
         </div>
 
@@ -126,7 +128,7 @@
             <div v-for="f in flattenTree(treeMap[u._id])" :key="f.path" class="tree-file">
               <span class="tree-path">{{ f.path }}</span>
               <span class="tree-size text-muted">{{ formatSize(f.size) }}</span>
-              <button class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm btn-danger" @click="deleteFile(u._id, u.datastore, f.path)">Supprimer</button>
+              <button class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm btn-danger" @click="deleteFile(u._id, filterDatastoreId, f.path)">Supprimer</button>
             </div>
           </template>
         </div>
@@ -200,17 +202,17 @@ const editingId = ref(null)
 const editingDatastoreId = ref('')
 
 // wizard
-const wizard = ref(null)          // 'create' | 'upload' | 'checks' | null
+const wizard = ref(null)
 const wizardStep = computed(() => ({ create: 1, upload: 2, checks: 3 }[wizard.value] ?? 0))
 const wizardError = ref(null)
 const uploadId = ref(null)
 const checksDone = ref(false)
 
-const form = ref({ datastoreId: '', name: '', description: '', type: '', srs: 'EPSG:4326' })
+const form = ref({ name: '', description: '', type: '', srs: 'EPSG:4326' })
 const fileEntries = ref([])
 
 const canCreate = computed(() =>
-  form.value.datastoreId && form.value.name && form.value.description && form.value.type && form.value.srs
+  form.value.name && form.value.description && form.value.type && form.value.srs
 )
 
 onMounted(listUploads)
@@ -218,10 +220,13 @@ onMounted(listUploads)
 // ─── liste ────────────────────────────────────────────────────────────────────
 
 async function listUploads() {
+  if (!filterDatastoreId.value) {
+    uploads.value = []
+    return
+  }
   loading.value = true
   response.value = null
-  const query = filterDatastoreId.value ? `?datastore=${filterDatastoreId.value}&limit=1000` : '?limit=1000'
-  const res = await api.get(`/administrator/uploads${query}`)
+  const res = await api.get(`/datastores/${filterDatastoreId.value}/uploads?limit=1000`)
   loading.value = false
   if (res.ok) {
     uploads.value = Array.isArray(res.data) ? res.data : (res.data?.list ?? [])
@@ -235,7 +240,7 @@ async function listUploads() {
 
 async function loadUpload(id, datastoreId) {
   loading.value = true
-  const res = await api.get(`/administrator/uploads/${id}`)
+  const res = await api.get(`/datastores/${datastoreId}/uploads/${id}`)
   loading.value = false
   if (res.ok) {
     editingId.value = id
@@ -261,14 +266,41 @@ async function updateUpload(body) {
 async function deleteUpload(id, datastoreId) {
   if (!confirm(`Supprimer la livraison ${id} ?`)) return
   loading.value = true
+
+  const upload = uploads.value.find(u => u._id === id)
+  if (upload?.status === 'CHECKING') {
+    const exRes = await api.get(`/datastores/${datastoreId}/checks/executions?upload=${id}&limit=1000`)
+    if (exRes.ok) {
+      const executions = Array.isArray(exRes.data) ? exRes.data : (exRes.data?.list ?? [])
+      for (const ex of executions) {
+        await api.delete(`/datastores/${datastoreId}/checks/executions/${ex._id}`)
+      }
+    }
+    await api.post(`/datastores/${datastoreId}/uploads/${id}/close`)
+  } else if (upload?.status === 'OPEN') {
+    const closeRes = await api.post(`/datastores/${datastoreId}/uploads/${id}/close`)
+    if (!closeRes.ok) {
+      response.value = closeRes
+      loading.value = false
+      return
+    }
+  }
+
   response.value = await api.delete(`/datastores/${datastoreId}/uploads/${id}`)
+  if (response.value.ok) {
+    for (let i = 0; i < 20; i++) {
+      await new Promise(r => setTimeout(r, 500))
+      const check = await api.get(`/datastores/${datastoreId}/uploads/${id}`)
+      if (!check.ok || check.data?.status === 'DELETED') break
+    }
+    await listUploads()
+  }
   loading.value = false
-  if (response.value.ok) await listUploads()
 }
 
 // ─── arborescence des fichiers ────────────────────────────────────────────────
 
-const treeMap = ref({})   // uploadId → 'loading' | TreeNode[]
+const treeMap = ref({})
 
 async function deleteFile(uploadId, datastoreId, path) {
   if (!confirm(`Supprimer le fichier ${path} ?`)) return
@@ -285,7 +317,7 @@ function loadAllTrees() {
   treeMap.value = {}
   for (const u of uploads.value) {
     treeMap.value[u._id] = 'loading'
-    api.get(`/datastores/${u.datastore}/uploads/${u._id}/tree`)
+    api.get(`/datastores/${filterDatastoreId.value}/uploads/${u._id}/tree`)
       .then(res => { treeMap.value[u._id] = res.ok ? (res.data ?? []) : [] })
   }
 }
@@ -314,7 +346,7 @@ function formatSize(bytes) {
 
 // ─── dépôt sur livraison existante ────────────────────────────────────────────
 
-const depositTarget = ref(null)   // { uploadId, datastoreId }
+const depositTarget = ref(null)
 const depositEntries = ref([])
 const depositError = ref(null)
 
@@ -355,7 +387,7 @@ async function closeUpload(id, datastoreId) {
 // ─── wizard ───────────────────────────────────────────────────────────────────
 
 function startWizard() {
-  form.value = { datastoreId: filterDatastoreId.value, name: '', description: '', type: '', srs: 'EPSG:4326' }
+  form.value = { name: '', description: '', type: '', srs: 'EPSG:4326' }
   fileEntries.value = []
   uploadId.value = null
   wizardError.value = null
@@ -377,7 +409,7 @@ async function createUpload() {
     type: form.value.type,
     srs: form.value.srs,
   }
-  const res = await api.post(`/datastores/${form.value.datastoreId}/uploads`, body)
+  const res = await api.post(`/datastores/${filterDatastoreId.value}/uploads`, body)
   if (!res.ok) {
     wizardError.value = `Erreur ${res.status} : ${JSON.stringify(res.data)}`
     loading.value = false
@@ -385,7 +417,7 @@ async function createUpload() {
   }
   uploadId.value = res.data._id
 
-  const openRes = await api.post(`/datastores/${form.value.datastoreId}/uploads/${uploadId.value}/open`)
+  const openRes = await api.post(`/datastores/${filterDatastoreId.value}/uploads/${uploadId.value}/open`)
   loading.value = false
   if (!openRes.ok && openRes.status !== 409) {
     wizardError.value = `Livraison créée mais erreur à l'ouverture ${openRes.status} : ${JSON.stringify(openRes.data)}`
@@ -410,7 +442,7 @@ async function uploadFiles() {
     entry.status = 'uploading'
     const path = encodeURIComponent(entry.path)
     const res = await api.uploadFile(
-      `/datastores/${form.value.datastoreId}/uploads/${uploadId.value}/data?path=${path}`,
+      `/datastores/${filterDatastoreId.value}/uploads/${uploadId.value}/data?path=${path}`,
       entry.file
     )
     entry.status = res.ok ? 'ok' : 'error'
@@ -427,14 +459,14 @@ async function closeAndRunChecks() {
   loading.value = true
   wizardError.value = null
 
-  const closeRes = await api.post(`/datastores/${form.value.datastoreId}/uploads/${uploadId.value}/close`)
+  const closeRes = await api.post(`/datastores/${filterDatastoreId.value}/uploads/${uploadId.value}/close`)
   if (!closeRes.ok) {
     wizardError.value = `Erreur fermeture ${closeRes.status} : ${JSON.stringify(closeRes.data)}`
     loading.value = false
     return
   }
 
-  const checksRes = await api.post(`/datastores/${form.value.datastoreId}/uploads/${uploadId.value}/checks`, [])
+  const checksRes = await api.post(`/datastores/${filterDatastoreId.value}/uploads/${uploadId.value}/checks`, [])
   loading.value = false
   if (!checksRes.ok) {
     wizardError.value = `Erreur lancement vérifications ${checksRes.status} : ${JSON.stringify(checksRes.data)}`

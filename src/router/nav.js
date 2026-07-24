@@ -1,5 +1,11 @@
 export const NAV_GROUPS = [
   {
+    label: 'Scénarios',
+    links: [
+      { to: '/scenarios', label: 'Scénarios' },
+    ],
+  },
+  {
     label: 'Entrepôt',
     links: [
       { to: '/entrepot', label: 'Entrepôt' },
@@ -33,6 +39,7 @@ export const NAV_GROUPS = [
       { to: '/endpoints', label: 'Endpoints' },
       { to: '/storages', label: 'Stockages' },
       { to: '/traitements', label: 'Traitements' },
+      { to: '/admin/livraisons', label: 'Livraisons' },
     ],
   },
 ]
