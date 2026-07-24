@@ -73,8 +73,8 @@ export const CONFIG_TEMPLATES = {
       getfeatureinfo: null,
       used_data: [{
         stored_data: '<UUID de la donnée stockée>',
-        bottom_level: '0',
-        top_level: '18',
+        bottom_level: '18',
+        top_level: '0',
       }],
     },
   },
@@ -94,8 +94,8 @@ export const CONFIG_TEMPLATES = {
       top_resolution: null,
       used_data: [{
         stored_data: '<UUID de la donnée stockée>',
-        bottom_level: '0',
-        top_level: '18',
+        bottom_level: '18',
+        top_level: '0',
       }],
     },
   },

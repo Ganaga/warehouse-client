@@ -6,6 +6,12 @@ export const NAV_GROUPS = [
     ],
   },
   {
+    label: 'Données stockées',
+    links: [
+      { to: '/donnees-stockees', label: 'Données stockées' },
+    ],
+  },
+  {
     label: 'Entrepôt',
     links: [
       { to: '/entrepot', label: 'Entrepôt' },

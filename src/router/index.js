@@ -12,6 +12,7 @@ import Traitements from '../views/Traitements.vue'
 import ExecutionsTraitements from '../views/ExecutionsTraitements.vue'
 import LivraisonsAdmin from '../views/LivraisonsAdmin.vue'
 import Scenarios from '../views/Scenarios.vue'
+import DonneesStockees from '../views/DonneesStockees.vue'
 
 export default createRouter({
   history: createWebHistory(),
@@ -30,5 +31,6 @@ export default createRouter({
     { path: '/permissions', component: Permissions },
     { path: '/admin/livraisons', component: LivraisonsAdmin },
     { path: '/scenarios', component: Scenarios },
+    { path: '/donnees-stockees', component: DonneesStockees },
   ],
 })

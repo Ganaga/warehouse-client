@@ -80,6 +80,74 @@
       <h3 class="fr-alert__title">{{ response.status }}</h3>
       <pre class="json-pre">{{ JSON.stringify(response.data, null, 2) }}</pre>
     </div>
+
+    <!-- ─── Associations datastore ↔ stockages ──────────────────────────── -->
+    <h2 class="fr-h4 fr-mt-4w">Associations datastore ↔ stockages</h2>
+
+    <section class="panel">
+      <div class="row">
+        <DatastoreSelect v-model="assocDatastoreId" />
+        <button class="fr-btn fr-btn--secondary" @click="loadAssoc" :disabled="assocLoading || !assocDatastoreId">Charger</button>
+      </div>
+    </section>
+
+    <section v-if="assoc" class="panel">
+      <h3 class="fr-h6">Données stockées <span class="text-muted fr-text--sm">(plusieurs stockages possibles)</span></h3>
+      <div v-for="(entry, i) in assoc.data" :key="i" class="assoc-row">
+        <select v-model="entry.storageId" class="fr-select assoc-select">
+          <option value="">— Choisir un stockage —</option>
+          <option v-for="st in storages" :key="st._id" :value="st._id">{{ st.name }} ({{ st.type }})</option>
+        </select>
+        <div class="assoc-quota">
+          <input v-model.number="entry.quotaGb" type="number" min="0.1" step="0.1" class="fr-input quota-input" />
+          <span class="text-muted">Go</span>
+        </div>
+        <span v-if="entry.use" class="text-muted fr-text--sm">utilisé : {{ formatSize(entry.use) }}</span>
+        <button class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm btn-danger" @click="assoc.data.splice(i, 1)">Retirer</button>
+      </div>
+      <button class="fr-btn fr-btn--secondary fr-btn--sm fr-mt-1w" @click="assoc.data.push({ storageId: '', quotaGb: 1, use: 0 })">
+        + Ajouter un stockage de données
+      </button>
+
+      <hr class="fr-hr fr-mt-3w" />
+
+      <h3 class="fr-h6">Livraisons <span class="text-muted fr-text--sm">(stockage unique)</span></h3>
+      <div class="assoc-row">
+        <select v-model="assoc.uploads.storageId" class="fr-select assoc-select">
+          <option value="">— Choisir un stockage —</option>
+          <option v-for="st in storages" :key="st._id" :value="st._id">{{ st.name }} ({{ st.type }})</option>
+        </select>
+        <div class="assoc-quota">
+          <input v-model.number="assoc.uploads.quotaGb" type="number" min="0.1" step="0.1" class="fr-input quota-input" />
+          <span class="text-muted">Go</span>
+        </div>
+        <span v-if="assoc.uploads.use" class="text-muted fr-text--sm">utilisé : {{ formatSize(assoc.uploads.use) }}</span>
+      </div>
+
+      <hr class="fr-hr fr-mt-3w" />
+
+      <h3 class="fr-h6">Annexes <span class="text-muted fr-text--sm">(stockage unique)</span></h3>
+      <div class="assoc-row">
+        <select v-model="assoc.annexes.storageId" class="fr-select assoc-select">
+          <option value="">— Choisir un stockage —</option>
+          <option v-for="st in storages" :key="st._id" :value="st._id">{{ st.name }} ({{ st.type }})</option>
+        </select>
+        <div class="assoc-quota">
+          <input v-model.number="assoc.annexes.quotaGb" type="number" min="0.1" step="0.1" class="fr-input quota-input" />
+          <span class="text-muted">Go</span>
+        </div>
+        <span v-if="assoc.annexes.use" class="text-muted fr-text--sm">utilisé : {{ formatSize(assoc.annexes.use) }}</span>
+      </div>
+
+      <div class="fr-mt-3w">
+        <button class="fr-btn" @click="saveAssoc" :disabled="assocLoading">Mettre à jour (PATCH)</button>
+      </div>
+    </section>
+
+    <div v-if="assocResponse" class="fr-alert fr-mt-2w" :class="assocResponse.ok ? 'fr-alert--success' : 'fr-alert--error'">
+      <h3 class="fr-alert__title">{{ assocResponse.status }}</h3>
+      <pre class="json-pre">{{ JSON.stringify(assocResponse.data, null, 2) }}</pre>
+    </div>
   </div>
 </template>
 
@@ -87,6 +155,7 @@
 import { ref, onMounted } from 'vue'
 import { api } from '../api/client'
 import JsonEditor from '../components/JsonEditor.vue'
+import DatastoreSelect from '../components/DatastoreSelect.vue'
 
 const STORAGE_TYPES = ['POSTGRESQL', 'POSTGRESQL-ROUTING', 'S3', 'FILESYSTEM', 'OPENSEARCH']
 
@@ -193,6 +262,68 @@ async function updateStorage(body) {
   loading.value = false
 }
 
+// ─── associations datastore ↔ stockages ────────────────────────────────────
+
+const assocDatastoreId = ref('')
+const assocLoading = ref(false)
+const assocResponse = ref(null)
+const assoc = ref(null)
+
+const GiB = 1073741824
+
+function toGb(bytes) { return bytes ? Math.round((bytes / GiB) * 10) / 10 : 0 }
+function toBytes(gb) { return Math.round(gb * GiB) }
+function formatSize(bytes) {
+  if (!bytes) return '0 o'
+  const units = ['o', 'Ko', 'Mo', 'Go', 'To']
+  let i = 0, v = bytes
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++ }
+  return `${v.toFixed(1)} ${units[i]}`
+}
+
+function parseStorageEntry(entry) {
+  if (!entry) return { storageId: '', quotaGb: 1, use: 0 }
+  const id = entry.storage?._id ?? entry.storage?.id ?? ''
+  return { storageId: id, quotaGb: toGb(entry.quota), use: entry.use ?? 0 }
+}
+
+async function loadAssoc() {
+  if (!assocDatastoreId.value) return
+  assocLoading.value = true
+  assocResponse.value = null
+  assoc.value = null
+  const res = await api.get(`/datastores/${assocDatastoreId.value}`)
+  assocLoading.value = false
+  if (!res.ok) { assocResponse.value = res; return }
+  const s = res.data.storages ?? {}
+  assoc.value = {
+    data: (s.data ?? []).map(parseStorageEntry),
+    uploads: parseStorageEntry(s.uploads),
+    annexes: parseStorageEntry(s.annexes),
+  }
+}
+
+async function saveAssoc() {
+  assocLoading.value = true
+  assocResponse.value = null
+  const body = {
+    storages: {
+      data: assoc.value.data
+        .filter(e => e.storageId)
+        .map(e => ({ storage: e.storageId, quota: toBytes(e.quotaGb) })),
+      ...(assoc.value.uploads.storageId && {
+        uploads: { storage: assoc.value.uploads.storageId, quota: toBytes(assoc.value.uploads.quotaGb) },
+      }),
+      ...(assoc.value.annexes.storageId && {
+        annexes: { storage: assoc.value.annexes.storageId, quota: toBytes(assoc.value.annexes.quotaGb) },
+      }),
+    },
+  }
+  assocResponse.value = await api.patch(`/administrator/datastores/${assocDatastoreId.value}`, body)
+  assocLoading.value = false
+  if (assocResponse.value.ok) await loadAssoc()
+}
+
 async function deleteStorage(id) {
   if (!confirm(`Supprimer le stockage ${id} ?`)) return
   loading.value = true
@@ -205,6 +336,17 @@ async function deleteStorage(id) {
 </script>
 
 <style scoped>
+.assoc-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+.assoc-select { flex: 1; min-width: 200px; }
+.assoc-quota { display: flex; align-items: center; gap: 0.4rem; }
+.quota-input { width: 80px; }
+
 .type-infos-readonly {
   margin-bottom: 1rem;
 }

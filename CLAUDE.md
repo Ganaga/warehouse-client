@@ -51,16 +51,28 @@ Le sidebar (`SideNav.vue`) ouvre automatiquement le groupe qui contient la route
 | `/endpoints` | Accès administrateur | `GET/POST/PATCH/DELETE /administrator/endpoints` |
 | `/storages` | Accès administrateur | `GET/POST/PATCH/DELETE /administrator/storages` — création avec `type_infos` polymorphe par type (POSTGRESQL, S3, FILESYSTEM, OPENSEARCH) ; PATCH limité à `name`, `labels`, `writable` |
 | `/traitements` | Accès administrateur | `GET/POST/PATCH/DELETE /administrator/processings` — PATCH limité à `name`, `description`, `orchestrator_job_name`, `priority` ; création par JsonEditor avec template complet |
+| `/admin/livraisons` | Accès administrateur | `GET /administrator/uploads` (cross-datastore), `GET /administrator/uploads/{id}`, `DELETE /datastores/{id}/uploads/{id}` — vue admin des livraisons avec filtre datastore optionnel |
 | `/traitements/executions` | Traitements | `GET/POST /datastores/{id}/processings/executions`, `POST .../launch`, `POST .../abort`, `DELETE`, `GET .../logs` — sélection datastore + traitement, table guide des paramètres, JsonEditor pré-rempli, actions lancer/annuler/supprimer |
 | `/entrepot` | Entrepôt | `GET /administrator/datastores` puis `GET /datastores/{id}` pour chaque |
+| `/donnees-stockees` | Données stockées | `GET /datastores/{id}/stored_data`, `POST /technical/stored_data`, `PATCH/DELETE /datastores/{id}/stored_data/{id}` — CRUD avec filtre datastore ; types : VECTOR-DB, ARCHIVE, ROK4-PYRAMID-RASTER, ROK4-PYRAMID-VECTOR, GRAPH-DB, GRAPH-OSRM, GRAPH-VALHALLA, INDEX, PYRAMID-3D-COPC, PYRAMID-3D-EPT ; PATCH limité à `name`, `description`, `open` |
 | `/livraisons` | Livraisons et vérifications | `GET/POST /administrator/uploads`, `POST /datastores/{id}/uploads`, `open/close/data/checks`, `DELETE /datastores/{id}/uploads/{uploadId}/data?path=…` |
 | `/verifications` | Livraisons et vérifications | `GET/POST/PATCH/DELETE /administrator/checks` |
 | `/executions` | Livraisons et vérifications | `GET/DELETE /datastores/{id}/checks/executions`, `logs` |
 | `/permissions` | Gestion des permissions | `GET/POST/PATCH/DELETE /datastores/{id}/permissions`, `GET /datastores/{id}/offerings`, `GET /administrator/users`, `GET /administrator/communities` |
+| `/scenarios` | — | Outil de test : exécute des scénarios définis dans `src/scenarios/index.js` |
 
 La page `/livraisons` suit un wizard 3 étapes : créer la livraison → déposer les fichiers (via `api.uploadFile`) → fermer et lancer les vérifications. Au listing, l'arborescence de chaque livraison est chargée automatiquement (`GET /data`) avec affichage inline des fichiers (taille formatée) et suppression à la volée fichier par fichier.
 
 La page `/permissions` permet de créer des permissions de type `ACCOUNT` ou `COMMUNITY` avec sélecteur d'offerings, d'utilisateurs et de communautés chargés depuis l'API.
+
+### Scénarios de test (`src/scenarios/index.js`)
+
+Tableau `SCENARIOS` — chaque scénario expose `{ id, label, description, params[], run }`. La fonction `run(call, poll, params, onCleanup, upload)` exécute les appels API pas à pas et enregistre les ressources créées via `onCleanup` pour garantir leur suppression même en cas d'erreur. `poll` attend qu'une condition soit vraie sur un endpoint (maxAttempts + intervalMs).
+
+Scénarios disponibles :
+- `livraison-lifecycle` : crée, ferme et lance les vérifications d'une livraison, puis la supprime
+- `livraison-verification-complete` : idem + attend la fin de chaque exécution de vérification et affiche le bilan
+- `configuration-publication` : crée endpoint WFS + configuration + offering + permission ACCOUNT, puis nettoie tout
 
 ### Ajouter une nouvelle page
 

@@ -165,7 +165,7 @@ async function run() {
     return res
   }
 
-  async function upload(path, content, filename, mimeType = 'application/octet-stream') {
+  async function upload(path, content, filename, mimeType = 'application/octet-stream', extraFields = {}) {
     if (aborted.value) throw new Error('Scénario interrompu')
     identity.accountId = SCENARIO_ACCOUNT.id
 
@@ -174,7 +174,7 @@ async function run() {
     logs.value.push(entry)
     await scrollToBottom()
 
-    const res = await api.uploadFile(path, file)
+    const res = await api.uploadFile(path, file, extraFields)
     entry.status = res.status
     entry.data = res.data
     entry.ok = res.ok
