@@ -41,6 +41,7 @@ export const NAV_GROUPS = [
     label: 'Accès administrateur',
     links: [
       { to: '/datastores', label: 'Datastores' },
+      { to: '/communities', label: 'Communautés' },
       { to: '/configurations', label: 'Configurations' },
       { to: '/endpoints', label: 'Endpoints' },
       { to: '/storages', label: 'Stockages' },

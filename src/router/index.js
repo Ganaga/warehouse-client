@@ -13,11 +13,13 @@ import ExecutionsTraitements from '../views/ExecutionsTraitements.vue'
 import LivraisonsAdmin from '../views/LivraisonsAdmin.vue'
 import Scenarios from '../views/Scenarios.vue'
 import DonneesStockees from '../views/DonneesStockees.vue'
+import Communities from '../views/Communities.vue'
 
 export default createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: '/datastores' },
+    { path: '/communities', component: Communities },
     { path: '/datastores', component: Datastores },
     { path: '/configurations', component: Configurations },
     { path: '/endpoints', component: Endpoints },

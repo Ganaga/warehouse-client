@@ -34,9 +34,19 @@
 
     <section v-if="editing !== null && !editingId" class="panel">
       <h2 class="fr-h6">Nouveau datastore</h2>
+      <div class="form-grid fr-mb-2w">
+        <label class="fr-label">Communauté <span style="color:var(--error-425-625)">*</span></label>
+        <select :value="editing.community" @change="e => onCommunityChange(e.target.value)" class="fr-select">
+          <option value="">— Choisir une communauté —</option>
+          <option v-for="c in availableCommunities" :key="c._id" :value="c._id">{{ c.name }} ({{ c.technical_name }})</option>
+        </select>
+        <p v-if="!availableCommunities.length" class="fr-error-text">
+          Aucune communauté disponible — <router-link to="/communities">en créer une</router-link> d'abord.
+        </p>
+      </div>
       <JsonEditor v-model="editing" :rows="20">
         <template #actions="{ parsedJson, isValid }">
-          <button class="fr-btn" @click="createDatastore(parsedJson)" :disabled="!isValid || loading">
+          <button class="fr-btn" @click="createDatastore(parsedJson)" :disabled="!isValid || !editing.community || loading">
             Créer (POST)
           </button>
           <button class="fr-btn fr-btn--secondary" @click="cancelEdit">Annuler</button>
@@ -57,6 +67,7 @@ import { api } from '../api/client'
 import JsonEditor from '../components/JsonEditor.vue'
 
 const datastores = ref([])
+const availableCommunities = ref([])
 const editing = ref(null)
 const editingId = ref(null)
 const response = ref(null)
@@ -104,9 +115,8 @@ async function startCreate() {
 
   const list = (res) => Array.isArray(res.data) ? res.data : (res.data?.list ?? [])
 
-  const usedTechNames = new Set(list({ data: datastores.value }).map(ds => ds.technical_name))
-  const freeCommunity = list(commRes).find(c => !usedTechNames.has(c.technical_name))
-  const communityId = freeCommunity?._id ?? null
+  availableCommunities.value = list(commRes)
+  const communityId = availableCommunities.value[0]?._id ?? ''
 
   const storages = list(storRes)
   const firstStorage = storages[0]?._id ?? null
@@ -127,6 +137,10 @@ async function startCreate() {
     configuration_layer_name_prefix: '',
     sharings: true,
   }
+}
+
+function onCommunityChange(id) {
+  editing.value = { ...editing.value, community: id }
 }
 
 function cancelEdit() {
