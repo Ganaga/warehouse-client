@@ -88,9 +88,45 @@ async function loadDatastore(id) {
   }
 }
 
-function startCreate() {
+async function startCreate() {
   editingId.value = null
-  editing.value = {}
+  loading.value = true
+
+  const [commRes, storRes, epRes, procRes, checkRes] = await Promise.all([
+    api.get('/administrator/communities?limit=1000'),
+    api.get('/administrator/storages?limit=1000'),
+    api.get('/administrator/endpoints?limit=1000'),
+    api.get('/administrator/processings?limit=1000'),
+    api.get('/administrator/checks?limit=1000'),
+  ])
+
+  loading.value = false
+
+  const list = (res) => Array.isArray(res.data) ? res.data : (res.data?.list ?? [])
+
+  const usedTechNames = new Set(list({ data: datastores.value }).map(ds => ds.technical_name))
+  const freeCommunity = list(commRes).find(c => !usedTechNames.has(c.technical_name))
+  const communityId = freeCommunity?._id ?? null
+
+  const storages = list(storRes)
+  const firstStorage = storages[0]?._id ?? null
+
+  editing.value = {
+    community: communityId,
+    storages: {
+      data: [{ quota: 10000000000, storage: firstStorage }],
+      uploads: { quota: 10000000000, storage: firstStorage },
+      annexes: { quota: 10000000000, storage: firstStorage },
+    },
+    endpoints: epRes.ok && list(epRes).length
+      ? [{ quota: 100, endpoint: list(epRes)[0]._id }]
+      : [],
+    processings: procRes.ok ? list(procRes).map(p => p._id) : [],
+    checks: checkRes.ok ? list(checkRes).map(c => c._id) : [],
+    metadata_file_identifier_prefix: '',
+    configuration_layer_name_prefix: '',
+    sharings: true,
+  }
 }
 
 function cancelEdit() {
