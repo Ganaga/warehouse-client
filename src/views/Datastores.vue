@@ -87,13 +87,39 @@ async function listDatastores() {
   }
 }
 
+function extractId(v) {
+  if (!v) return null
+  return typeof v === 'string' ? v : (v._id ?? v.id ?? null)
+}
+
+function toUpdateDto(ds) {
+  const dto = {}
+  if ('active' in ds) dto.active = ds.active
+  if ('sharings' in ds) dto.sharings = ds.sharings
+  if ('metadata_file_identifier_prefix' in ds) dto.metadata_file_identifier_prefix = ds.metadata_file_identifier_prefix
+  if ('configuration_layer_name_prefix' in ds) dto.configuration_layer_name_prefix = ds.configuration_layer_name_prefix
+  dto.processings = (ds.processings ?? []).map(extractId)
+  dto.checks = (ds.checks ?? []).map(extractId)
+  dto.endpoints = (ds.endpoints ?? []).map(e => ({ endpoint: extractId(e.endpoint), quota: e.quota }))
+  if (ds.storages) {
+    dto.storages = {}
+    if (ds.storages.data)
+      dto.storages.data = ds.storages.data.map(s => ({ storage: extractId(s.storage), quota: s.quota }))
+    if (ds.storages.uploads)
+      dto.storages.uploads = { storage: extractId(ds.storages.uploads.storage), quota: ds.storages.uploads.quota }
+    if (ds.storages.annexes)
+      dto.storages.annexes = { storage: extractId(ds.storages.annexes.storage), quota: ds.storages.annexes.quota }
+  }
+  return dto
+}
+
 async function loadDatastore(id) {
   loading.value = true
   const res = await api.get(`/administrator/datastores/${id}`)
   loading.value = false
   if (res.ok) {
     editingId.value = id
-    editing.value = res.data
+    editing.value = toUpdateDto(res.data)
   } else {
     response.value = res
   }
