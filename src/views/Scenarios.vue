@@ -50,6 +50,7 @@
             <div v-for="(entry, i) in logs" :key="i" :class="['terminal-line', entry.type]">
               <!-- Requête -->
               <template v-if="entry.type === 'request'">
+                <span v-if="entry.label" class="term-label">{{ entry.label }}</span>
                 <span class="term-arrow">→</span>
                 <span class="term-method">{{ entry.method }}</span>
                 <span class="term-path">{{ entry.path }}</span>
@@ -99,6 +100,46 @@ import { SCENARIOS } from '../scenarios/index.js'
 import DatastoreSelect from '../components/DatastoreSelect.vue'
 
 const SCENARIO_ACCOUNT = ACCOUNTS.find(a => a.label === 'exploit')
+
+const UUID = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+const CALL_LABELS = {
+  'GET /datastores/{id}':                                    'Lecture datastore',
+  'GET /administrator/datastores/{id}':                      'Détail admin datastore',
+  'PATCH /administrator/datastores/{id}':                    'Association endpoint↔datastore',
+  'POST /technical/stored_data':                             'Création donnée stockée',
+  'DELETE /datastores/{id}/stored_data/{id}':                'Suppression donnée stockée',
+  'GET /administrator/endpoints':                            'Lecture endpoints',
+  'GET /administrator/users':                               'Lecture utilisateurs',
+  'GET /datastores/{id}/permissions':                       'Lecture permissions',
+  'POST /datastores/{id}/permissions':                      'Création permission',
+  'GET /datastores/{id}/permissions/{id}':                  'Lecture permission',
+  'PATCH /datastores/{id}/permissions/{id}':                'Mise à jour permission',
+  'DELETE /datastores/{id}/permissions/{id}':               'Suppression permission',
+  'POST /administrator/endpoints':                           'Création endpoint',
+  'DELETE /administrator/endpoints/{id}':                    'Suppression endpoint',
+  'POST /datastores/{id}/configurations':                    'Création configuration',
+  'DELETE /datastores/{id}/configurations/{id}':             'Suppression configuration',
+  'GET /datastores/{id}/configurations':                     'Lecture configurations',
+  'POST /datastores/{id}/configurations/{id}/offerings':     'Création offering',
+  'PUT /datastores/{id}/offerings/{id}':                     'Publication offering',
+  'DELETE /datastores/{id}/offerings/{id}':                  'Dépublication offering',
+  'POST /datastores/{id}/statics':                           'Upload fichier statique',
+  'DELETE /datastores/{id}/statics/{id}':                    'Suppression statique',
+  'POST /datastores/{id}/uploads':                           'Création livraison',
+  'POST /datastores/{id}/uploads/{id}/data':                 'Dépôt fichier',
+  'POST /datastores/{id}/uploads/{id}/close':                'Fermeture livraison',
+  'POST /datastores/{id}/uploads/{id}/checks':               'Lancement vérifications',
+  'DELETE /datastores/{id}/uploads/{id}':                    'Suppression livraison',
+  'GET /datastores/{id}/checks':                             'Lecture vérifications',
+  'GET /datastores/{id}/checks/executions':                  'Lecture exécutions',
+  'GET /datastores/{id}/checks/executions/{id}':             'Lecture exécution',
+  'DELETE /datastores/{id}/checks/executions/{id}':          'Suppression exécution',
+}
+
+function describeCall(method, path) {
+  const normalized = path.replace(/\?.*$/, '').replace(UUID, '/{id}')
+  return CALL_LABELS[`${method} ${normalized}`] ?? null
+}
 
 const selected = ref(null)
 const paramValues = ref({})
@@ -151,7 +192,7 @@ async function run() {
       identity.accountId = SCENARIO_ACCOUNT.id
     }
 
-    const entry = { type: 'request', method, path, body: body ?? null, status: null, data: null, ok: false, pending: true }
+    const entry = { type: 'request', label: describeCall(method, path), method, path, body: body ?? null, status: null, data: null, ok: false, pending: true }
     logs.value.push(entry)
     await scrollToBottom()
 
@@ -170,7 +211,7 @@ async function run() {
     identity.accountId = SCENARIO_ACCOUNT.id
 
     const file = new File([new Blob([content], { type: mimeType })], filename, { type: mimeType })
-    const entry = { type: 'request', method: 'POST (file)', path, body: `[${filename}]`, status: null, data: null, ok: false, pending: true }
+    const entry = { type: 'request', label: describeCall('POST', path), method: 'POST (file)', path, body: `[${filename}]`, status: null, data: null, ok: false, pending: true }
     logs.value.push(entry)
     await scrollToBottom()
 
@@ -295,6 +336,7 @@ async function run() {
   padding: 1px 0;
 }
 
+.term-label { color: #dcdcaa; font-weight: bold; min-width: 14rem; }
 .term-arrow { color: #569cd6; }
 .term-method { color: #9cdcfe; font-weight: bold; min-width: 3.5rem; }
 .term-path { color: #ce9178; }

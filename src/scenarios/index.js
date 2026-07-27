@@ -148,14 +148,30 @@ export const SCENARIOS = [
       }
       const anyStorageId = Object.values(storageByType)[0]
 
-      // 1b. Indexer les endpoints existants par type.
-      // Les endpoints pré-provisionnés sont déjà associés au datastore ; les endpoints créés à
-      // la volée ne le sont pas automatiquement, ce qui provoque "Point d'accès inconnu" à l'offering.
-      // On les réutilise en priorité pour éviter ce problème.
-      const epListRes = await call('GET', '/administrator/endpoints?limit=1000')
+      // 1b. Récupérer les endpoints déjà associés à ce datastore via l'API admin.
+      // Un endpoint doit figurer dans le tableau ds.endpoints du datastore pour être utilisable
+      // dans une offering — c'est ce PATCH /administrator/datastores/{id} qui crée l'association.
+      // Les endpoints créés à la volée doivent donc y être ajoutés explicitement.
+      const dsAdminRes = await call('GET', `/administrator/datastores/${datastoreId}`, undefined, { account: 'admin' })
+      if (!dsAdminRes.ok) throw new Error('Impossible de récupérer le détail admin du datastore')
+
+      function extractEpId(v) {
+        if (!v) return null
+        return typeof v === 'string' ? v : (v._id ?? v.id ?? null)
+      }
+
+      // Tableau mutable reflétant les endpoints actuels du datastore (partagé entre les appels testConfigType)
+      const datastoreEndpoints = (dsAdminRes.data?.endpoints ?? []).map(e => ({
+        endpoint: extractEpId(e.endpoint),
+        quota: e.quota,
+      }))
+
       const endpointByType = {}
-      for (const ep of (Array.isArray(epListRes.data) ? epListRes.data : (epListRes.data?.list ?? []))) {
-        if (ep.type && !endpointByType[ep.type]) endpointByType[ep.type] = ep._id ?? ep.id
+      for (const e of (dsAdminRes.data?.endpoints ?? [])) {
+        const epObj = e.endpoint
+        const epType = typeof epObj === 'object' ? epObj?.type : null
+        const epId = extractEpId(epObj)
+        if (epType && epId && !endpointByType[epType]) endpointByType[epType] = epId
       }
 
       // Crée une donnée stockée via l'endpoint technique et enregistre son nettoyage
@@ -174,14 +190,12 @@ export const SCENARIOS = [
       }
 
       // Crée config + offering pour un type de configuration donné.
-      // Utilise un endpoint pré-existant du bon type si disponible ; en crée un sinon (peut échouer
-      // si l'endpoint nouvellement créé n'est pas associé au datastore).
+      // Réutilise un endpoint déjà dans le datastore si disponible ; en crée un sinon et l'associe via PATCH.
       async function testConfigType({ configType, endpointType, endpointUrls, buildConfigBody }) {
         let endpointId = endpointByType[endpointType]
 
         if (!endpointId) {
           const epRes = await call('POST', '/administrator/endpoints', {
-            datastore: datastoreId,
             name: `scenario-ep-${configType.toLowerCase()}-${tag}`,
             technical_name: `sc-${configType.toLowerCase()}-${tag}`,
             type: endpointType,
@@ -192,7 +206,24 @@ export const SCENARIOS = [
           if (!epRes.ok) throw new Error(`Échec endpoint ${configType}: ${JSON.stringify(epRes.data)}`)
           endpointId = epRes.data._id ?? epRes.data.id
           if (!endpointId) throw new Error(`Endpoint ${configType} créé sans identifiant: ${JSON.stringify(epRes.data)}`)
-          onCleanup(() => call('DELETE', `/administrator/endpoints/${endpointId}`, undefined, { account: 'admin' }))
+
+          // Associer l'endpoint au datastore (obligatoire avant la création d'une offering)
+          datastoreEndpoints.push({ endpoint: endpointId, quota: 100 })
+          const patchRes = await call('PATCH', `/administrator/datastores/${datastoreId}`, {
+            endpoints: datastoreEndpoints,
+          })
+          if (!patchRes.ok) throw new Error(`Échec association endpoint ${configType} au datastore: ${JSON.stringify(patchRes.data)}`)
+
+          onCleanup(async () => {
+            const idx = datastoreEndpoints.findIndex(e => e.endpoint === endpointId)
+            if (idx >= 0) {
+              datastoreEndpoints.splice(idx, 1)
+              await call('PATCH', `/administrator/datastores/${datastoreId}`, {
+                endpoints: datastoreEndpoints,
+              })
+            }
+            await call('DELETE', `/administrator/endpoints/${endpointId}`, undefined, { account: 'admin' })
+          })
         }
 
         const configRes = await call('POST', `/datastores/${datastoreId}/configurations`, buildConfigBody(tag))
@@ -208,11 +239,24 @@ export const SCENARIOS = [
         })
         if (!offeringRes.ok) throw new Error(`Échec publication ${configType}: ${JSON.stringify(offeringRes.data)}`)
         const offeringId = offeringRes.data._id ?? offeringRes.data.id
-        onCleanup(() => call('DELETE', `/datastores/${datastoreId}/offerings/${offeringId}`))
+        if (!firstOfferingId) {
+          firstOfferingId = offeringId
+          firstConfigId = configId
+          firstConfigEndpointType = endpointType
+          firstConfigEndpointUrls = endpointUrls
+        }
+        onCleanup(async () => {
+          await call('PUT', `/datastores/${datastoreId}/offerings/${offeringId}`)
+          await call('DELETE', `/datastores/${datastoreId}/offerings/${offeringId}`)
+        })
       }
 
       // Exécute fn et collecte le résultat sans interrompre le scénario
       const results = []
+      let firstOfferingId = null
+      let firstConfigId = null
+      let firstConfigEndpointType = null
+      let firstConfigEndpointUrls = null
       async function tryType(label, fn) {
         try { await fn(); results.push({ label, ok: true }) }
         catch (err) { results.push({ label, ok: false, error: err.message }) }
@@ -502,8 +546,84 @@ export const SCENARIOS = [
         }),
       }))
 
-      // 7. Bilan
+      // 7. Bilan configurations
       await call('GET', `/datastores/${datastoreId}/configurations?limit=100`)
+
+      // 8. Permission CRUD — nécessite une offering sur un endpoint fermé (open: false)
+      if (firstConfigId) {
+        const usersRes = await call('GET', '/administrator/users?limit=1000')
+        const users = Array.isArray(usersRes.data) ? usersRes.data : (usersRes.data?.list ?? [])
+        const firstUserId = users[0]?._id ?? users[0]?.id
+        if (!firstUserId) throw new Error('Aucun utilisateur disponible pour créer une permission')
+
+        // Endpoint fermé dédié (open: false obligatoire pour pouvoir créer des permissions)
+        // Même type que la première config réussie pour que l'offering soit valide
+        const permEpRes = await call('POST', '/administrator/endpoints', {
+          name: `scenario-ep-perm-${tag}`,
+          technical_name: `sc-perm-${tag}`,
+          type: firstConfigEndpointType,
+          open: false,
+          metadata_fi: '<metadata><title>scenario-test</title></metadata>',
+          urls: firstConfigEndpointUrls,
+        }, { account: 'admin' })
+        if (!permEpRes.ok) throw new Error(`Échec endpoint permission: ${JSON.stringify(permEpRes.data)}`)
+        const permEpId = permEpRes.data._id ?? permEpRes.data.id
+        datastoreEndpoints.push({ endpoint: permEpId, quota: 100 })
+        await call('PATCH', `/administrator/datastores/${datastoreId}`, { endpoints: datastoreEndpoints })
+        onCleanup(async () => {
+          const idx = datastoreEndpoints.findIndex(e => e.endpoint === permEpId)
+          if (idx >= 0) {
+            datastoreEndpoints.splice(idx, 1)
+            await call('PATCH', `/administrator/datastores/${datastoreId}`, { endpoints: datastoreEndpoints })
+          }
+          await call('DELETE', `/administrator/endpoints/${permEpId}`, undefined, { account: 'admin' })
+        })
+
+        // Offering fermée sur la première configuration réussie
+        const closedOffRes = await call('POST', `/datastores/${datastoreId}/configurations/${firstConfigId}/offerings`, {
+          endpoint: permEpId,
+          open: false,
+          public_activity: false,
+          permissions: [],
+        })
+        if (!closedOffRes.ok) throw new Error(`Échec offering permission: ${JSON.stringify(closedOffRes.data)}`)
+        const closedOffId = closedOffRes.data._id ?? closedOffRes.data.id
+        onCleanup(async () => {
+          await call('PUT', `/datastores/${datastoreId}/offerings/${closedOffId}`)
+          await call('DELETE', `/datastores/${datastoreId}/offerings/${closedOffId}`)
+        })
+
+        const permLicence = `scenario-licence-${tag}`
+        const permRes = await call('POST', `/datastores/${datastoreId}/permissions`, {
+          type: 'ACCOUNT',
+          licence: permLicence,
+          offerings: [closedOffId],
+          only_oauth: false,
+          users: [firstUserId],
+        })
+        if (!permRes.ok) throw new Error(`Échec création permission: ${JSON.stringify(permRes.data)}`)
+
+        // L'API ne retourne pas l'ID en réponse au POST — on relit la liste pour retrouver la permission par sa licence
+        const permsListRes = await call('GET', `/datastores/${datastoreId}/permissions?limit=1000`)
+        if (!permsListRes.ok) throw new Error(`Impossible de lister les permissions: ${JSON.stringify(permsListRes.data)}`)
+        const permsList = Array.isArray(permsListRes.data) ? permsListRes.data : (permsListRes.data?.list ?? [])
+        const createdPerm = permsList.find(p => p.licence === permLicence)
+        if (!createdPerm?._id) throw new Error(`Permission créée mais introuvable dans la liste (réponse POST: ${JSON.stringify(permRes.data)})`)
+        const permId = createdPerm._id
+        onCleanup(() => call('DELETE', `/datastores/${datastoreId}/permissions/${permId}`))
+
+        const getPermRes = await call('GET', `/datastores/${datastoreId}/permissions/${permId}`)
+        if (!getPermRes.ok) throw new Error(`Échec lecture permission: ${JSON.stringify(getPermRes.data)}`)
+        // PATCH n'accepte que les champs éditables avec des IDs (pas les objets imbriqués ni les champs en lecture seule)
+        const patchRes = await call('PATCH', `/datastores/${datastoreId}/permissions/${permId}`, {
+          licence: 'scenario-licence-modifiée',
+          offerings: [closedOffId],
+          only_oauth: false,
+          users: [firstUserId],
+        })
+        if (!patchRes.ok) throw new Error(`Échec mise à jour permission: ${JSON.stringify(patchRes.data)}`)
+      }
+
       const ok = results.filter(r => r.ok).map(r => r.label)
       const ko = results.filter(r => !r.ok)
       if (ko.length) {
