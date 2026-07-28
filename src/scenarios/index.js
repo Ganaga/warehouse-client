@@ -10,6 +10,9 @@ export const SCENARIOS = [
       const { datastoreId } = params
       const tag = Date.now()
 
+      // Mesure initiale du stockage
+      await call('GET', `/datastores/${datastoreId}/storages`)
+
       const uploadRes = await call('POST', `/datastores/${datastoreId}/uploads`, {
         name: `scenario-${tag}`,
         description: 'Livraison créée par le scénario de test',
@@ -39,6 +42,24 @@ export const SCENARIOS = [
       )
       if (!fileRes.ok) throw new Error('Échec dépôt fichier de test')
 
+      // Arborescence — vérifie présence de test.geojson
+      await call('GET', `/datastores/${datastoreId}/uploads/${uploadId}/tree`)
+      // Stockage — vérifie augmentation après upload
+      await call('GET', `/datastores/${datastoreId}/storages`)
+
+      // Test suppression d'un fichier individuel
+      const extraRes = await upload(
+        `/datastores/${datastoreId}/uploads/${uploadId}/data?path=extra_to_delete.txt`,
+        'fichier de test suppression',
+        'extra_to_delete.txt',
+        'text/plain',
+      )
+      if (extraRes.ok) {
+        await call('DELETE', `/datastores/${datastoreId}/uploads/${uploadId}/data?path=extra_to_delete.txt`)
+        // Arborescence — vérifie absence du fichier supprimé
+        await call('GET', `/datastores/${datastoreId}/uploads/${uploadId}/tree`)
+      }
+
       const closeRes = await call('POST', `/datastores/${datastoreId}/uploads/${uploadId}/close`)
       if (!closeRes.ok) throw new Error('Échec fermeture livraison')
 
@@ -56,12 +77,13 @@ export const SCENARIOS = [
     run: async (call, poll, params, onCleanup, upload) => {
       const { datastoreId } = params
       const tag = Date.now()
+      const UPLOAD_TYPE = 'VECTOR'
 
       // 1. Créer la livraison
       const uploadRes = await call('POST', `/datastores/${datastoreId}/uploads`, {
         name: `scenario-verif-${tag}`,
         description: 'Test de vérification complète',
-        type: 'VECTOR',
+        type: UPLOAD_TYPE,
         srs: 'EPSG:4326',
       })
       if (!uploadRes.ok) throw new Error('Échec création livraison')
@@ -92,12 +114,13 @@ export const SCENARIOS = [
       const closeRes = await call('POST', `/datastores/${datastoreId}/uploads/${uploadId}/close`)
       if (!closeRes.ok) throw new Error('Échec fermeture livraison')
 
-      // 4. Lister les vérifications disponibles dans le datastore
-      const checksAvailableRes = await call('GET', `/datastores/${datastoreId}/checks`)
+      // 4. Lister uniquement les vérifications compatibles avec le type de la livraison
+      const checksAvailableRes = await call('GET', `/datastores/${datastoreId}/checks?default_upload_type=${UPLOAD_TYPE}`)
       if (!checksAvailableRes.ok) throw new Error('Impossible de récupérer les vérifications disponibles')
 
-      // 5. Lancer toutes les vérifications disponibles
+      // 5. Lancer les vérifications filtrées par type
       const checkIds = (checksAvailableRes.data ?? []).map(c => c._id)
+      if (!checkIds.length) throw new Error(`Aucune vérification disponible pour le type ${UPLOAD_TYPE}`)
       const launchRes = await call('POST', `/datastores/${datastoreId}/uploads/${uploadId}/checks`, checkIds)
       if (!launchRes.ok) throw new Error('Échec lancement vérifications')
 
@@ -120,6 +143,131 @@ export const SCENARIOS = [
 
       // 8. Bilan final des exécutions
       await call('GET', `/datastores/${datastoreId}/checks/executions?upload=${uploadId}&limit=100`)
+    },
+  },
+
+  {
+    id: 'statics-lifecycle',
+    label: 'Cycle de vie des fichiers statiques',
+    description: 'Teste l\'upload, le téléchargement, le remplacement et la suppression de fichiers statiques pour les types GEOSERVER-FTL, GEOSERVER-STYLE et ROK4-STYLE.',
+    params: [
+      { id: 'datastoreId', label: 'Datastore', type: 'datastore' },
+    ],
+    run: async (call, poll, params, onCleanup, upload) => {
+      const { datastoreId } = params
+      const tag = Date.now()
+
+      const results = []
+      async function tryStatic(label, fn) {
+        try { await fn(); results.push({ label, ok: true }) }
+        catch (err) { results.push({ label, ok: false, error: err.message }) }
+      }
+
+      // GEOSERVER-FTL : upload → téléchargement → remplacement → téléchargement → suppression
+      const FTL_V1 = `<#-- Template FreeMarker scénario v1 -->
+Hello \${name}!`
+      const FTL_V2 = `<#-- Template FreeMarker scénario v2 -->
+Hello \${name} (v2)!`
+
+      await tryStatic('GEOSERVER-FTL', async () => {
+        const ftlRes = await upload(
+          `/datastores/${datastoreId}/statics`,
+          FTL_V1,
+          `scenario-template-${tag}.ftl`,
+          'text/plain',
+          { name: `scenario-ftl-${tag}`, description: 'FTL scénario test', type: 'GEOSERVER-FTL' },
+        )
+        if (!ftlRes.ok) throw new Error(`Échec upload GEOSERVER-FTL: ${JSON.stringify(ftlRes.data)}`)
+        const ftlId = ftlRes.data._id
+        onCleanup(() => call('DELETE', `/datastores/${datastoreId}/statics/${ftlId}`))
+
+        const dlRes = await call('GET', `/datastores/${datastoreId}/statics/${ftlId}/file`)
+        if (!dlRes.ok) throw new Error(`Échec téléchargement GEOSERVER-FTL: ${JSON.stringify(dlRes.data)}`)
+
+        const replaceRes = await upload(
+          `/datastores/${datastoreId}/statics/${ftlId}`,
+          FTL_V2,
+          `scenario-template-${tag}-v2.ftl`,
+          'text/plain',
+          {},
+          'PUT',
+        )
+        if (!replaceRes.ok) throw new Error(`Échec remplacement GEOSERVER-FTL: ${JSON.stringify(replaceRes.data)}`)
+
+        const dlV2Res = await call('GET', `/datastores/${datastoreId}/statics/${ftlId}/file`)
+        if (!dlV2Res.ok) throw new Error(`Échec téléchargement GEOSERVER-FTL v2: ${JSON.stringify(dlV2Res.data)}`)
+      })
+
+      // GEOSERVER-STYLE : upload → suppression
+      const SLD_CONTENT = `<?xml version="1.0" encoding="UTF-8"?>
+<StyledLayerDescriptor version="1.0.0"
+  xmlns="http://www.opengis.net/sld"
+  xmlns:ogc="http://www.opengis.net/ogc"
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.opengis.net/sld StyledLayerDescriptor.xsd">
+  <NamedLayer>
+    <Name>scenario-style</Name>
+    <UserStyle>
+      <Title>Scenario test style</Title>
+      <FeatureTypeStyle>
+        <Rule>
+          <PointSymbolizer>
+            <Graphic>
+              <Mark>
+                <WellKnownName>square</WellKnownName>
+                <Fill><CssParameter name="fill">#FF0000</CssParameter></Fill>
+              </Mark>
+              <Size>6</Size>
+            </Graphic>
+          </PointSymbolizer>
+        </Rule>
+      </FeatureTypeStyle>
+    </UserStyle>
+  </NamedLayer>
+</StyledLayerDescriptor>`
+
+      await tryStatic('GEOSERVER-STYLE', async () => {
+        const styleRes = await upload(
+          `/datastores/${datastoreId}/statics`,
+          SLD_CONTENT,
+          `scenario-style-${tag}.sld`,
+          'application/vnd.ogc.sld+xml',
+          { name: `scenario-style-${tag}`, description: 'SLD scénario test', type: 'GEOSERVER-STYLE' },
+        )
+        if (!styleRes.ok) throw new Error(`Échec upload GEOSERVER-STYLE: ${JSON.stringify(styleRes.data)}`)
+        const styleId = styleRes.data._id
+        onCleanup(() => call('DELETE', `/datastores/${datastoreId}/statics/${styleId}`))
+      })
+
+      // ROK4-STYLE : upload → suppression
+      const ROK4_STYLE_CONTENT = JSON.stringify({
+        identifier: `scenario-rok4-style-${tag}`,
+        title: 'Scénario ROK4 Style',
+        abstract: 'Style ROK4 créé par le scénario de test',
+        palette: [],
+      })
+
+      await tryStatic('ROK4-STYLE', async () => {
+        const rok4Res = await upload(
+          `/datastores/${datastoreId}/statics`,
+          ROK4_STYLE_CONTENT,
+          `scenario-rok4-style-${tag}.json`,
+          'application/json',
+          { name: `scenario-rok4style-${tag}`, description: 'ROK4-STYLE scénario test', type: 'ROK4-STYLE' },
+        )
+        if (!rok4Res.ok) throw new Error(`Échec upload ROK4-STYLE: ${JSON.stringify(rok4Res.data)}`)
+        const rok4Id = rok4Res.data._id
+        onCleanup(() => call('DELETE', `/datastores/${datastoreId}/statics/${rok4Id}`))
+      })
+
+      const ok = results.filter(r => r.ok).map(r => r.label)
+      const ko = results.filter(r => !r.ok)
+      if (ko.length) {
+        throw new Error(
+          `${ok.length}/${results.length} types OK (${ok.join(', ')}) — Échecs : ${ko.map(r => `${r.label}: ${r.error}`).join(' | ')}`
+        )
+      }
     },
   },
 

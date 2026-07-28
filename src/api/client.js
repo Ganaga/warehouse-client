@@ -29,14 +29,14 @@ export const api = {
   patch: (path, body) => request('PATCH', path, body),
   delete: (path) => request('DELETE', path),
 
-  uploadFile: async (path, file, extraFields = {}) => {
+  uploadFile: async (path, file, extraFields = {}, method = 'POST') => {
     const form = new FormData()
     form.append('file', file)
     for (const [key, value] of Object.entries(extraFields)) {
       form.append(key, value)
     }
     const res = await fetch(`/api${path}`, {
-      method: 'POST',
+      method,
       headers: { 'X-Keycloak-Id': identity.accountId },
       body: form,
     })

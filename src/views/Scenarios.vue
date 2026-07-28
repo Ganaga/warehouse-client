@@ -124,9 +124,14 @@ const CALL_LABELS = {
   'PUT /datastores/{id}/offerings/{id}':                     'Publication offering',
   'DELETE /datastores/{id}/offerings/{id}':                  'Dépublication offering',
   'POST /datastores/{id}/statics':                           'Upload fichier statique',
+  'PUT /datastores/{id}/statics/{id}':                       'Remplacement statique',
+  'GET /datastores/{id}/statics/{id}/file':                  'Téléchargement statique',
   'DELETE /datastores/{id}/statics/{id}':                    'Suppression statique',
+  'GET /datastores/{id}/storages':                           'Lecture stockages',
   'POST /datastores/{id}/uploads':                           'Création livraison',
   'POST /datastores/{id}/uploads/{id}/data':                 'Dépôt fichier',
+  'GET /datastores/{id}/uploads/{id}/tree':                  'Arborescence livraison',
+  'DELETE /datastores/{id}/uploads/{id}/data':               'Suppression fichier livraison',
   'POST /datastores/{id}/uploads/{id}/close':                'Fermeture livraison',
   'POST /datastores/{id}/uploads/{id}/checks':               'Lancement vérifications',
   'DELETE /datastores/{id}/uploads/{id}':                    'Suppression livraison',
@@ -206,16 +211,16 @@ async function run() {
     return res
   }
 
-  async function upload(path, content, filename, mimeType = 'application/octet-stream', extraFields = {}) {
+  async function upload(path, content, filename, mimeType = 'application/octet-stream', extraFields = {}, method = 'POST') {
     if (aborted.value) throw new Error('Scénario interrompu')
     identity.accountId = SCENARIO_ACCOUNT.id
 
     const file = new File([new Blob([content], { type: mimeType })], filename, { type: mimeType })
-    const entry = { type: 'request', label: describeCall('POST', path), method: 'POST (file)', path, body: `[${filename}]`, status: null, data: null, ok: false, pending: true }
+    const entry = { type: 'request', label: describeCall(method, path), method: `${method} (file)`, path, body: `[${filename}]`, status: null, data: null, ok: false, pending: true }
     logs.value.push(entry)
     await scrollToBottom()
 
-    const res = await api.uploadFile(path, file, extraFields)
+    const res = await api.uploadFile(path, file, extraFields, method)
     entry.status = res.status
     entry.data = res.data
     entry.ok = res.ok
